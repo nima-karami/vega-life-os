@@ -1,13 +1,16 @@
 import {
   applyHabitTransition,
+  applyTaskPatch,
   buildHabit,
   findFutureUndoneInstanceIds,
+  planInstanceEdits,
   planUpcoming,
   uid,
 } from "@vega/shared";
-import { saveBulkRemove, savePut, saveRemove } from "@/core/store/persist";
+import { saveBulkPut, saveBulkRemove, savePut, saveRemove } from "@/core/store/persist";
 import type { Slice } from "@/core/store/slice";
 import type { RootState } from "@/core/store/types";
+import type { Task } from "@/features/tasks/model";
 import { saveTaskChurn } from "@/features/tasks/runway";
 import { pickDefaultValueId } from "./default-value";
 import type { Habit } from "./model";
@@ -38,16 +41,40 @@ interface HabitChange {
   strippedTaskIds?: string[];
   /** rebuild the runway from today, as `ensureUpcoming` would */
   regenerate?: boolean;
+  /** the habit as it was, when the change should reach the instances already made */
+  before?: Habit;
+}
+
+/** Applies a habit edit to its surviving instances and writes the ones that changed. */
+function syncInstances(tasks: Task[], before: Habit, after: Habit): Task[] {
+  const patchById = new Map(planInstanceEdits(tasks, before, after).map((e) => [e.id, e.patch]));
+  if (patchById.size === 0) return tasks;
+  const priors: Task[] = [];
+  const updated: Task[] = [];
+  const next = tasks.map((task) => {
+    const patch = patchById.get(task.id);
+    if (!patch) return task;
+    priors.push(task);
+    updated.push(applyTaskPatch(task, patch));
+    return updated[updated.length - 1] ?? task;
+  });
+  void saveBulkPut(
+    "tasks",
+    updated,
+    priors.map((prior) => ({ kind: "update" as const, prior })),
+  );
+  return next;
 }
 
 /** A habit write and everything it does to the runway, as one store update. */
 function commitHabitChange(
   set: (partial: Partial<RootState>) => void,
   get: () => RootState,
-  { habits, changed, strippedTaskIds = [], regenerate = false }: HabitChange,
+  { habits, changed, strippedTaskIds = [], regenerate = false, before }: HabitChange,
 ): void {
   const drop = new Set(strippedTaskIds);
-  const tasks = drop.size ? get().tasks.filter((t) => !drop.has(t.id)) : get().tasks;
+  const kept = drop.size ? get().tasks.filter((t) => !drop.has(t.id)) : get().tasks;
+  const tasks = before ? syncInstances(kept, before, changed) : kept;
   const plan = regenerate
     ? planUpcoming({ tasks, habits, values: get().values }, undefined, undefined, uid)
     : { stale: [], created: [], tasks };
@@ -114,6 +141,7 @@ export const createHabitsSlice: Slice<HabitsSlice> = (set, get) => ({
     commitHabitChange(set, get, {
       habits: replaceHabit(get().habits, next),
       changed: next,
+      before: habit,
       strippedTaskIds: rebuildsRunway ? findFutureUndoneInstanceIds(get().tasks, id) : [],
       regenerate: rebuildsRunway,
     });

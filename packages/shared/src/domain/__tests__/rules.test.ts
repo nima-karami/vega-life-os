@@ -15,6 +15,7 @@ import {
   getZonedWallClock,
   pickSpectrum,
   planGoalDetach,
+  planInstanceEdits,
   planTaskEdit,
   resolveReviewForSave,
   VALUE_SPECTRA,
@@ -145,6 +146,25 @@ it("strips instances by their turn, so a missed one carried to today survives", 
     instance("upcoming", "2026-11-25", "2026-11-25"),
   ];
   expect(findFutureUndoneInstanceIds(tasks, "h", today)).toEqual(["due", "upcoming"]);
+});
+it("passes a habit edit to its open instances, but not over a field the user changed", () => {
+  const before = { id: "h", name: "Journal", durationMin: 15, valueId: "v", goalId: null };
+  const after = { ...before, name: "Evening journal", durationMin: 30 };
+  const instance = (id: string, over: object) =>
+    buildTask({ id, habitId: "h", kind: "habit", title: "Journal", durationMin: 15, ...over }, 0);
+  const tasks = [
+    instance("plain", { date: today, slotDate: today }),
+    instance("retitled", { date: today, slotDate: today, title: "Journal with tea" }),
+    instance("carried", { date: today, slotDate: "2026-11-18" }),
+    instance("past", { date: "2026-11-18", slotDate: "2026-11-18" }),
+    instance("done", { date: today, slotDate: today, status: "done" }),
+  ];
+  expect(planInstanceEdits(tasks, before, after, today)).toEqual([
+    { id: "plain", patch: { title: "Evening journal", durationMin: 30 } },
+    { id: "retitled", patch: { durationMin: 30 } },
+    { id: "carried", patch: { title: "Evening journal", durationMin: 30 } },
+  ]);
+  expect(planInstanceEdits(tasks, before, before, today)).toEqual([]);
 });
 it("trims a card category on write", () => {
   const card = cardSchema.parse({

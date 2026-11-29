@@ -1,12 +1,17 @@
 import {
+  applyTaskPatch,
   type CollectionName,
   deriveProgress,
   type GoalCreate,
   getPresetRange,
+  type HabitShape,
   planGoalDetach,
+  planInstanceEdits,
   type Subgoal,
+  type TaskCreate,
   uid,
 } from "@vega/shared";
+import type { ChangeOperation } from "../../../core/change-set";
 import { ToolError } from "../../../core/tool-error";
 import type { McpClock } from "../mcp-context";
 import { getLoaded, type LoadedDataset } from "./dataset-loader";
@@ -91,17 +96,69 @@ export function planCreateGoal(
   return toGoalOutcome(dataset, { settled, isNew: true, hasLinks: true }, patch.ignoredKeys);
 }
 
+const isOpenOneOff = (task: TaskCreate, today: string) =>
+  task.habitId == null &&
+  (task.status === "todo" || task.status === "open") &&
+  (task.date == null || task.date >= today);
+
+/**
+ * A goal moved to another value takes its habits with it, and the open tasks that were
+ * still on the old value: a habit must sit under its goal's value, and a task shows the
+ * value it stores.
+ */
+function planValueMove(
+  dataset: LoadedDataset,
+  goal: GoalCreate,
+  valueId: string,
+  today: string,
+): ChangeOperation[] {
+  const habits = getLoaded(dataset, "habits");
+  const tasks = getLoaded(dataset, "tasks");
+  const moved = habits.rows.filter((h) => h.goalId === goal.id && h.valueId === goal.valueId);
+  const patchById = new Map<string, Partial<TaskCreate>>();
+  for (const habit of moved) {
+    const after: HabitShape = { ...habit, valueId };
+    for (const edit of planInstanceEdits(tasks.rows, habit, after, today))
+      patchById.set(edit.id, edit.patch);
+  }
+  for (const task of tasks.rows) {
+    const follows = task.goalId === goal.id && task.valueId === goal.valueId;
+    if (follows && isOpenOneOff(task, today)) patchById.set(task.id, { valueId });
+  }
+  return [
+    ...moved.map((habit) => buildUpdate("habits", habits, { ...habit, valueId })),
+    ...tasks.rows.flatMap((task) => {
+      const patch = patchById.get(task.id);
+      return patch ? [buildUpdate("tasks", tasks, applyTaskPatch(task, patch))] : [];
+    }),
+  ];
+}
+
 export function planUpdateGoal(
   dataset: LoadedDataset,
   id: string,
   patch: ParsedPatch,
+  clock: McpClock,
 ): PlanOutcome {
   const goal = requireRow("goals", getLoaded(dataset, "goals"), id);
   const fields = patch.fields as Partial<GoalCreate>;
   assertLinkExists("values", getLoaded(dataset, "values"), "valueId", fields.valueId);
   const next: GoalCreate = { ...goal, ...fields, id };
   const settled = settleProgress(next, fields.progress);
-  return toGoalOutcome(dataset, { settled, isNew: false, hasLinks: true }, patch.ignoredKeys);
+  const outcome = toGoalOutcome(
+    dataset,
+    { settled, isNew: false, hasLinks: true },
+    patch.ignoredKeys,
+  );
+  if (next.valueId === goal.valueId) return outcome;
+  const cascade = planValueMove(dataset, goal, next.valueId, clock.today);
+  return {
+    ...outcome,
+    changeSet: {
+      ...outcome.changeSet,
+      operations: [...outcome.changeSet.operations, ...cascade],
+    },
+  };
 }
 
 export type SubgoalEdit = {

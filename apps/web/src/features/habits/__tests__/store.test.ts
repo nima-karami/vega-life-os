@@ -340,3 +340,56 @@ describe("pauseHabit / resumeHabit", () => {
     expect(get().habits[0].pausedAt).toBeNull();
   });
 });
+
+describe("updateHabit — an edit reaches the tasks already made for it", () => {
+  it("moves the upcoming tasks to the new time", () => {
+    const { get } = makeSlice();
+    get().addHabit({ id: "h1", name: "Journal", time: "08:00" });
+
+    get().updateHabit("h1", { time: "21:00" });
+
+    expect(runwayOf(get).length).toBeGreaterThan(0);
+    expect(new Set(runwayOf(get).map((t) => t.time))).toEqual(new Set(["21:00"]));
+  });
+
+  it("renames the upcoming tasks, and keeps their ids", () => {
+    const { get } = makeSlice();
+    get().addHabit({ id: "h1", name: "Journal" });
+    const idsBefore = runwayOf(get).map((t) => t.id);
+
+    get().updateHabit("h1", { name: "Evening journal" });
+
+    expect(new Set(runwayOf(get).map((t) => t.title))).toEqual(new Set(["Evening journal"]));
+    expect(runwayOf(get).map((t) => t.id)).toEqual(idsBefore);
+  });
+
+  it("carries a new length, value and goal to the upcoming tasks", () => {
+    const { get } = makeSlice();
+    get().addHabit({ id: "h1", name: "Journal", durationMin: 15 });
+
+    get().updateHabit("h1", { durationMin: 45, goalId: "g2" });
+
+    expect(new Set(runwayOf(get).map((t) => t.durationMin))).toEqual(new Set([45]));
+    expect(new Set(runwayOf(get).map((t) => t.goalId))).toEqual(new Set(["g2"]));
+  });
+
+  it("leaves done, past and detached tasks as they were", () => {
+    const { get } = makeSlice({
+      tasks: [
+        inst({ id: "past", date: "2000-01-01", title: "Journal" }),
+        inst({ id: "detached", date: "2999-02-01", detached: true, title: "My own name" }),
+        inst({ id: "done", date: "2999-03-01", status: "done", title: "Journal" }),
+      ],
+    });
+    get().addHabit({ id: "h1", name: "Journal" });
+
+    get().updateHabit("h1", { name: "Evening journal" });
+
+    const titleOf = (id: string) => get().tasks.find((t) => t.id === id)?.title;
+    expect([titleOf("past"), titleOf("detached"), titleOf("done")]).toEqual([
+      "Journal",
+      "My own name",
+      "Journal",
+    ]);
+  });
+});

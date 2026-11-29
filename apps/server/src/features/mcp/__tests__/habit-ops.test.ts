@@ -151,16 +151,36 @@ describe("planUpdateHabit", () => {
     expect(putDates(outcome.changeSet.operations)).toEqual(["2026-11-24", "2026-12-01"]);
   });
 
-  it("leaves the runway alone for a rename", () => {
+  it("carries a rename to the open instances and leaves a retitled one alone", () => {
+    const tasks = [
+      makeInstance("2026-11-23", { title: "Run" }),
+      makeInstance("2026-11-25", { title: "Run with Sam" }),
+      makeInstance("2026-11-18", { title: "Run" }),
+      makeInstance("2026-11-27", { title: "Run", status: "done" }),
+    ];
     const outcome = planUpdateHabit(
-      seed([makeHabit()], [makeInstance("2026-11-23")]),
+      seed([makeHabit()], tasks),
       "h_run",
       { fields: { name: "Jog" }, ignoredKeys: [] },
       clock,
     );
-    expect(
-      outcome.changeSet.operations.filter((operation) => operation.collection === "tasks"),
-    ).toEqual([]);
+    const taskWrites = outcome.changeSet.operations.filter((op) => op.collection === "tasks");
+    expect(taskWrites).toHaveLength(1);
+    expect(taskWrites[0]).toMatchObject({
+      kind: "put",
+      record: { id: "t_2026-11-23", title: "Jog" },
+    });
+    expect(outcome.result).toMatchObject({ updatedTaskIds: ["t_2026-11-23"] });
+  });
+
+  it("writes no task for an edit the instances do not copy", () => {
+    const outcome = planUpdateHabit(
+      seed([makeHabit()], [makeInstance("2026-11-23", { title: "Run" })]),
+      "h_run",
+      { fields: { plan: "After coffee" }, ignoredKeys: [] },
+      clock,
+    );
+    expect(outcome.changeSet.operations.filter((op) => op.collection === "tasks")).toEqual([]);
   });
 });
 
