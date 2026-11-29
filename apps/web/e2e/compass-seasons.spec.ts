@@ -109,7 +109,9 @@ test("the seeded tracked habit shows its count and the untracked one does not", 
   await expect(untracked).not.toContainText("of last");
 });
 
-test("an if-then plan shows on Today and clears when emptied", async ({ page }) => {
+test("an if-then plan shows when its task is opened on Today and clears when emptied", async ({
+  page,
+}) => {
   await open(page, "/habits");
   await page.getByRole("link", { name: "Drink water", exact: true }).click();
   const plan = page.getByRole("textbox", { name: "If-then plan" });
@@ -117,12 +119,23 @@ test("an if-then plan shows on Today and clears when emptied", async ({ page }) 
   await plan.blur();
 
   await page.goto("/today", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("When I pour coffee, I'll stretch").first()).toBeVisible();
+  await page
+    .getByRole("button", { name: /^Drink water/ })
+    .first()
+    .click();
+  const editor = page.getByRole("dialog", { name: "Edit task" });
+  await expect(editor.getByText("When I pour coffee, I'll stretch")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.goBack();
   await page.getByRole("textbox", { name: "If-then plan" }).fill("");
   await page.getByRole("textbox", { name: "If-then plan" }).blur();
   await page.goto("/today", { waitUntil: "domcontentloaded" });
+  await page
+    .getByRole("button", { name: /^Drink water/ })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog", { name: "Edit task" })).toBeVisible();
   await expect(page.getByText("When I pour coffee, I'll stretch")).toHaveCount(0);
 });
 
