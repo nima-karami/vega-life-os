@@ -11,6 +11,7 @@ import {
   TimeRange,
   useCompactModal,
 } from "@/core/ui";
+import { getHabitMoveWindow } from "@/features/today/earlier-days";
 import { ValueWhy } from "@/features/values/components/ValueWhy";
 import { useValueVoteToast } from "@/features/values/useValueVoteToast";
 import { getTaskLineage } from "../lineage";
@@ -33,6 +34,7 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
   const values = useStore((s) => s.values);
   const goals = useStore((s) => s.goals);
   const habits = useStore((s) => s.habits);
+  const tasks = useStore((s) => s.tasks);
   const pushToast = useStore((s) => s.pushToast);
   const announceVote = useValueVoteToast();
 
@@ -41,6 +43,7 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
   // Goals scoped to the task's value (when set) — keeps the link coherent.
   const goalOptions = task?.valueId ? goals.filter((g) => g.valueId === task.valueId) : goals;
   const activeHabits = habits.filter((h) => (h.archivedAt ?? null) === null);
+  const moveWindow = task ? getHabitMoveWindow(task, habits, tasks) : { min: null, max: null };
   const responsive = useCompactModal();
   const state = useOverlayState({
     isOpen: !!task,
@@ -146,6 +149,9 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
                     <DatePicker
                       label="Date"
                       value={task.date}
+                      showClear={task.habitId === null}
+                      minDate={moveWindow.min}
+                      maxDate={moveWindow.max}
                       onChange={(date) => updateTask(task.id, { date })}
                     />
                     <TimeRange

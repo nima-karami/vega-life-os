@@ -1,10 +1,21 @@
 import { Button } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/core/store";
-import { AddButton, Label, NONE, Select } from "@/core/ui";
+import { AddButton, DatePicker, Label, NONE, Select, TimeRange } from "@/core/ui";
 import { buildTaskPatch, type CaptureDraft, getGoalsForValue } from "@/features/today/today-logic";
+import type { Task } from "../model";
 
-const EMPTY: CaptureDraft = { title: "", valueId: null, goalId: null, habitId: null };
+const DEFAULT_DURATION_MIN = 30;
+
+const buildEmptyDraft = (date: string): CaptureDraft => ({
+  title: "",
+  valueId: null,
+  goalId: null,
+  habitId: null,
+  date,
+  time: null,
+  durationMin: DEFAULT_DURATION_MIN,
+});
 
 /**
  * Inline "Add a task" capture for the Today view.
@@ -12,17 +23,12 @@ const EMPTY: CaptureDraft = { title: "", valueId: null, goalId: null, habitId: n
  * Collapsed: a subtle "Add a task" affordance. Expanded: a title input
  * (autofocus), plus value / goal / habit pickers that capture *what the task
  * is for*. Goal options are scoped to the chosen value; picking a habit
- * inherits its value + goal. Commits via `addTask` dated today, then resets.
+ * inherits its value + goal. The day defaults to `date` and can be changed or
+ * cleared; a cleared day files the task under Unscheduled. Commits via `addTask`.
  */
-export function AddTaskInline({
-  date,
-  onAdded,
-}: {
-  date: string;
-  onAdded?: (title: string) => void;
-}) {
+export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task: Task) => void }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<CaptureDraft>(EMPTY);
+  const [draft, setDraft] = useState<CaptureDraft>(() => buildEmptyDraft(date));
   const [busy, setBusy] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -35,11 +41,15 @@ export function AddTaskInline({
     if (open) titleRef.current?.focus();
   }, [open]);
 
+  useEffect(() => {
+    setDraft((d) => ({ ...d, date }));
+  }, [date]);
+
   const valueGoals = getGoalsForValue(goals, draft.valueId);
   const canCommit = draft.title.trim().length > 0 && !busy;
 
   function reset() {
-    setDraft(EMPTY);
+    setDraft(buildEmptyDraft(date));
     setBusy(false);
   }
 
@@ -51,14 +61,12 @@ export function AddTaskInline({
   function commit() {
     if (!canCommit) return;
     setBusy(true); // guard against double-submit
-    const title = draft.title.trim();
-    addTask(buildTaskPatch(draft, date));
-    onAdded?.(title);
+    onAdded?.(addTask(buildTaskPatch(draft)));
     reset();
     titleRef.current?.focus();
   }
 
-  // Picking a habit inherits its value + goal and locks kind to habit.
+  // Picking a habit inherits its value + goal, locks kind to habit, and needs a day.
   function chooseHabit(habitId: string | null) {
     if (habitId == null) {
       setDraft((d) => ({ ...d, habitId: null }));
@@ -68,6 +76,7 @@ export function AddTaskInline({
     setDraft((d) => ({
       ...d,
       habitId,
+      date: d.date ?? date,
       valueId: h?.valueId ?? d.valueId,
       goalId: h?.goalId ?? d.goalId,
     }));
@@ -107,7 +116,7 @@ export function AddTaskInline({
         value={draft.title}
         onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
         maxLength={200}
-        placeholder="What needs doing today?"
+        placeholder="What needs doing?"
         aria-label="Task title"
         className="h-11 w-full rounded-[12px] border border-border bg-surface px-3 text-lg text-foreground outline-none transition-colors placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus"
       />
@@ -149,6 +158,25 @@ export function AddTaskInline({
             ]}
           />
         </Picker>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <DatePicker
+          label="Date"
+          value={draft.date}
+          clearLabel="No date"
+          showClear={draft.habitId === null}
+          onChange={(nextDate) =>
+            setDraft((d) => ({ ...d, date: nextDate, time: nextDate === null ? null : d.time }))
+          }
+        />
+        <TimeRange
+          label="Time block"
+          value={{ time: draft.date === null ? null : draft.time, durationMin: draft.durationMin }}
+          onChange={({ time, durationMin }) =>
+            setDraft((d) => ({ ...d, time: d.date === null ? null : time, durationMin }))
+          }
+        />
       </div>
 
       <div className="flex items-center justify-end gap-2">

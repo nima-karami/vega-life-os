@@ -25,6 +25,9 @@ export function RemainingTasks({
   onSkip,
   onUnskip,
   onDelete,
+  onMove,
+  canMove,
+  onUnschedule,
   onReorder,
   getMotion,
 }: {
@@ -40,6 +43,9 @@ export function RemainingTasks({
   onSkip: (t: Task) => void;
   onUnskip: (t: Task) => void;
   onDelete: (t: Task) => void;
+  onMove: (t: Task) => void;
+  canMove: (t: Task) => boolean;
+  onUnschedule: (t: Task) => void;
   onReorder: (activeId: string, overId: string) => void;
   getMotion: (taskId: string) => TaskCardMotion | undefined;
 }) {
@@ -53,6 +59,8 @@ export function RemainingTasks({
       onSkip={onSkip}
       onUnskip={onUnskip}
       onDelete={onDelete}
+      onMove={canMove(task) ? onMove : undefined}
+      onUnschedule={onUnschedule}
     />
   );
   const card = renderCard("card");

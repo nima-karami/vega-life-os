@@ -7,6 +7,7 @@ import type { Task } from "@/features/tasks/model";
 import type { Value } from "@/features/values/model";
 import { buildVoteMessage } from "@/features/values/vote-message";
 import {
+  describeDestination,
   describeTaskCompletion,
   getTaskDensity,
   reorderTasksInDay,
@@ -15,6 +16,30 @@ import {
 import { type DoneSettle, useDoneSettle } from "./useDoneSettle";
 
 const UNDO_WINDOW_MS = 6000;
+
+/** The last undoable write: what the bar says, and how to take it back. */
+interface PendingUndo {
+  message: string;
+  restore: () => void;
+}
+
+type Schedule = Pick<Task, "date" | "time" | "status">;
+
+const getSchedule = ({ date, time, status }: Task): Schedule => ({ date, time, status });
+
+/** The tasks an undo may still restore: those still exactly as the write left them. */
+function findUntouched(before: Task[], getWritten: (task: Task) => Partial<Schedule>): Task[] {
+  const live = new Map(useStore.getState().tasks.map((task) => [task.id, task]));
+  return before.filter((task) => {
+    const current = live.get(task.id);
+    const written = getWritten(task);
+    if (!current) return false;
+    return (
+      (written.date === undefined || current.date === written.date) &&
+      (written.status === undefined || current.status === written.status)
+    );
+  });
+}
 
 function resolveValue(task: Task): Value | undefined {
   const { values, goals, habits } = useStore.getState();
@@ -28,12 +53,13 @@ function holdCompletion(settle: DoneSettle, task: Task) {
   return value && vote ? buildVoteMessage(value, vote.isRepeat) : null;
 }
 
-/** The Today page's task writes, with the screen-reader announcement and delete-undo they drive. */
-export function useTodayTaskActions(tasks: Task[], viewDate: string) {
+/** The Today page's task writes, with the screen-reader announcement and undo they drive. */
+export function useTodayTaskActions(tasks: Task[], viewDate: string, today: string) {
   const setStatus = useStore((s) => s.setStatus);
   const updateTasks = useStore((s) => s.updateTasks);
   const removeTask = useStore((s) => s.removeTask);
   const addTask = useStore((s) => s.addTask);
+  const unscheduleTask = useStore((s) => s.unscheduleTask);
   const settle = useDoneSettle(viewDate);
 
   const [editing, setEditing] = useState<Task | null>(null);
@@ -43,7 +69,7 @@ export function useTodayTaskActions(tasks: Task[], viewDate: string) {
     (text: string) => setAnnouncement((prev) => ({ text, key: prev.key + 1 })),
     [],
   );
-  const [pendingUndo, setPendingUndo] = useState<Task | null>(null);
+  const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
 
   useEffect(() => {
     if (!pendingUndo) return;
@@ -84,15 +110,56 @@ export function useTodayTaskActions(tasks: Task[], viewDate: string) {
     settle.cancel(task.id);
     removeTask(task.id);
     if (editing?.id === task.id) setEditing(null);
-    setAnnounce("Task deleted");
-    setPendingUndo(task);
+    offerUndo("Task deleted", () => addTask({ ...task }));
   }
 
-  function undoDelete() {
+  function offerUndo(message: string, restore: () => void) {
+    setAnnounce(message);
+    setPendingUndo({ message, restore });
+  }
+
+  function undoLast() {
     if (!pendingUndo) return;
-    addTask({ ...pendingUndo });
-    setAnnounce("Restored task");
+    pendingUndo.restore();
+    setAnnounce("Undone");
     setPendingUndo(null);
+  }
+
+  function restoreSchedules(before: Task[], getWritten: (task: Task) => Partial<Schedule>) {
+    const untouched = findUntouched(before, getWritten);
+    updateTasks(untouched.map((task) => ({ id: task.id, patch: getSchedule(task) })));
+  }
+
+  /** Puts tasks on a day, keeping any time; an unscheduled one becomes committed. */
+  function handleMoveTasks(picked: Task[], date: string) {
+    const moved = picked.filter((task) => task.date !== date);
+    if (moved.length === 0) return;
+    moved.forEach((task) => {
+      settle.cancel(task.id);
+    });
+    const getWritten = (task: Task) => ({
+      date,
+      status: task.status === "open" ? ("todo" as const) : task.status,
+    });
+    updateTasks(moved.map((task) => ({ id: task.id, patch: getWritten(task) })));
+    if (moved.some((task) => task.id === editing?.id)) setEditing(null);
+    const subject = moved.length === 1 ? "Moved" : `${moved.length} moved`;
+    offerUndo(`${subject} to ${describeDestination(date, today)}`, () =>
+      restoreSchedules(moved, getWritten),
+    );
+  }
+
+  function handleUnschedule(task: Task) {
+    settle.cancel(task.id);
+    unscheduleTask(task.id);
+    offerUndo("Moved to Unscheduled", () =>
+      restoreSchedules([task], () => ({ date: null, status: "open" })),
+    );
+  }
+
+  function handleLetGo(task: Task) {
+    setStatus(task.id, "skip");
+    offerUndo("Let go", () => restoreSchedules([task], () => ({ status: "skip" })));
   }
 
   return {
@@ -101,7 +168,7 @@ export function useTodayTaskActions(tasks: Task[], viewDate: string) {
     announce,
     setAnnounce,
     pendingUndo,
-    undoDelete,
+    undoLast,
     settlingIds: settle.settlingIds,
     getMotion: settle.getMotion,
     handleToggleDone,
@@ -109,5 +176,8 @@ export function useTodayTaskActions(tasks: Task[], viewDate: string) {
     handleUnskip,
     handleReorderTasks,
     handleDelete,
+    handleMoveTasks,
+    handleUnschedule,
+    handleLetGo,
   };
 }

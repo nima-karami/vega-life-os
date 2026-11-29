@@ -10,6 +10,7 @@ import {
   collectCascadeIds,
   conformCardWrite,
   deriveProgress,
+  findFutureUndoneInstanceIds,
   getPausedSpans,
   getZonedWallClock,
   pickSpectrum,
@@ -134,6 +135,16 @@ it("closes and infers pauses by local day", () => {
   expect(
     applyHabitTransition(habit(), "archive", [], { today, nowIso: instant, dayOf }).habit,
   ).toMatchObject({ pausedAt: null, pausedSpans: [{ from: "2026-11-20", to: "2026-11-20" }] });
+});
+it("strips instances by their turn, so a missed one carried to today survives", () => {
+  const instance = (id: string, slotDate: string, date: string) =>
+    buildTask({ id, habitId: "h", kind: "habit", slotDate, date }, 0);
+  const tasks = [
+    instance("carried", "2026-11-18", today),
+    instance("due", today, today),
+    instance("upcoming", "2026-11-25", "2026-11-25"),
+  ];
+  expect(findFutureUndoneInstanceIds(tasks, "h", today)).toEqual(["due", "upcoming"]);
 });
 it("trims a card category on write", () => {
   const card = cardSchema.parse({

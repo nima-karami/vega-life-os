@@ -20,6 +20,7 @@ import {
   type TodayGroups,
   todayISO,
 } from "@vega/shared";
+import { format, parseISO } from "date-fns";
 import type { Goal } from "@/features/goals/model";
 import type { DayEntry } from "@/features/journal";
 import type { Task, TaskStatus } from "@/features/tasks/model";
@@ -42,25 +43,47 @@ export interface CaptureDraft {
   valueId: string | null;
   goalId: string | null;
   habitId: string | null;
+  /** null files the task under Unscheduled */
+  date: string | null;
+  time: string | null;
+  durationMin: number;
 }
 
 /**
  * Build the `addTask` payload from a capture draft.
  * - title trimmed
- * - dated today, status "todo" (Today view owns "today")
+ * - a dated task is committed ("todo"); an undated one is "open" and carries no time
  * - kind "habit" when a habit was chosen, else "oneoff"
  * Value is NOT enforced — a title-only errand is allowed (DECISIONS §13-A).
  */
-export function buildTaskPatch(draft: CaptureDraft, date: string): Partial<Task> {
+export function buildTaskPatch(draft: CaptureDraft): Partial<Task> {
   return {
     title: draft.title.trim(),
     valueId: draft.valueId,
     goalId: draft.goalId,
     habitId: draft.habitId,
     kind: draft.habitId ? "habit" : "oneoff",
-    date,
-    status: "todo",
+    date: draft.date,
+    time: draft.date === null ? null : draft.time,
+    durationMin: draft.durationMin,
+    status: draft.date === null ? "open" : "todo",
   };
+}
+
+const formatDayLabel = (isoDate: string) => format(parseISO(isoDate), "EEE · MMM d");
+
+/** Where a task just went, for the toast and the screen-reader announcement. */
+export function describeDestination(date: string | null, today: string): string {
+  if (date === null) return "Unscheduled";
+  return date === today ? "today" : formatDayLabel(date);
+}
+
+/** The day a task was first meant for; a habit task names its own turn, not a later move. */
+export function describeOriginalDay(task: Task): string {
+  const originalDay = task.slotDate ?? task.date;
+  if (originalDay == null) return "";
+  const label = formatDayLabel(originalDay);
+  return task.habitId === null ? label : `Habit · was due ${label}`;
 }
 
 /** Goals selectable for a chosen value — only goals that serve that value. */

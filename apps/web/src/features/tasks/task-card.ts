@@ -47,6 +47,19 @@ interface TaskMenuActions {
   onSkip: (task: Task) => void;
   onUnskip: (task: Task) => void;
   onDelete: (task: Task) => void;
+  /** absent where the task cannot go to another day */
+  onMove?: (task: Task) => void;
+  onUnschedule?: (task: Task) => void;
+}
+
+function buildScheduleMenuItems(task: Task, actions: TaskMenuActions): MenuItem[] {
+  if (task.status !== "todo") return [];
+  const { onMove, onUnschedule } = actions;
+  const items: MenuItem[] = [];
+  if (onMove) items.push({ label: "Move to…", icon: "calendar", onSelect: () => onMove(task) });
+  if (onUnschedule && task.habitId === null && task.date !== null)
+    items.push({ label: "Unschedule", icon: "calendar-off", onSelect: () => onUnschedule(task) });
+  return items;
 }
 
 export function buildTaskMenuItems(task: Task, actions: TaskMenuActions): MenuItem[] {
@@ -54,6 +67,7 @@ export function buildTaskMenuItems(task: Task, actions: TaskMenuActions): MenuIt
     task.status === "skip"
       ? { label: "Unskip", icon: "check", onSelect: () => actions.onUnskip(task) }
       : { label: "Skip", icon: "skip", onSelect: () => actions.onSkip(task) },
+    ...buildScheduleMenuItems(task, actions),
     { label: "Edit", icon: "edit", onSelect: () => actions.onOpen(task) },
     { label: "Delete", icon: "trash", danger: true, onSelect: () => actions.onDelete(task) },
   ];

@@ -9,17 +9,29 @@ export function DatePicker({
   ariaLabel,
   value,
   onChange,
+  clearLabel,
+  showClear,
+  minDate,
+  maxDate,
 }: {
   label?: string;
   ariaLabel?: string;
   value: string | null;
   onChange: (v: string | null) => void;
+  clearLabel?: string;
+  showClear?: boolean;
+  minDate?: string | null;
+  maxDate?: string | null;
 }) {
   return (
     <PickerField label={label}>
       <CalendarPopover
         value={value}
         onChange={onChange}
+        clearLabel={clearLabel}
+        showClear={showClear}
+        minDate={minDate}
+        maxDate={maxDate}
         align="start"
         triggerLabel={ariaLabel}
         triggerClassName={triggerCx}

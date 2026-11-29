@@ -31,6 +31,8 @@ interface TaskCardProps {
   onSkip: (t: Task) => void;
   onUnskip: (t: Task) => void;
   onDelete: (t: Task) => void;
+  onMove?: (t: Task) => void;
+  onUnschedule?: (t: Task) => void;
 }
 
 const CARD_CLASS = {
@@ -59,6 +61,8 @@ export function TaskCard({
   onSkip,
   onUnskip,
   onDelete,
+  onMove,
+  onUnschedule,
 }: TaskCardProps) {
   const lineage = useTaskLineage(task.id);
   const habit = useStore((s) =>
@@ -75,7 +79,14 @@ export function TaskCard({
     if (travel && row) row.style.setProperty("--row-h", `${row.scrollHeight}px`);
   }, [travel]);
 
-  const menuItems = buildTaskMenuItems(task, { onOpen, onSkip, onUnskip, onDelete });
+  const menuItems = buildTaskMenuItems(task, {
+    onOpen,
+    onSkip,
+    onUnskip,
+    onDelete,
+    onMove,
+    onUnschedule,
+  });
 
   return (
     <div

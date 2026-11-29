@@ -121,4 +121,31 @@ describe("buildTaskMenuItems", () => {
     expect(handlers.onUnskip).toHaveBeenCalledWith(current);
     expect(handlers.onSkip).not.toHaveBeenCalled();
   });
+
+  it("adds Move and Unschedule to a dated one-off when the page offers them", () => {
+    const handlers = { ...actions(), onMove: vi.fn(), onUnschedule: vi.fn() };
+    const current = task("todo");
+    const items = buildTaskMenuItems(current, handlers);
+    expect(items.map((item) => item.label)).toEqual([
+      "Skip",
+      "Move to…",
+      "Unschedule",
+      "Edit",
+      "Delete",
+    ]);
+    items[1].onSelect();
+    items[2].onSelect();
+    expect(handlers.onMove).toHaveBeenCalledWith(current);
+    expect(handlers.onUnschedule).toHaveBeenCalledWith(current);
+  });
+
+  it("never offers Unschedule on a habit task, or either on a resolved task", () => {
+    const handlers = { ...actions(), onMove: vi.fn(), onUnschedule: vi.fn() };
+    const habitTask = { ...task("todo"), habitId: "h1" };
+    const labelsOf = (current: Task) =>
+      buildTaskMenuItems(current, handlers).map((item) => item.label);
+    expect(labelsOf(habitTask)).toEqual(["Skip", "Move to…", "Edit", "Delete"]);
+    expect(labelsOf(task("done"))).toEqual(["Skip", "Edit", "Delete"]);
+    expect(labelsOf(task("skip"))).toEqual(["Unskip", "Edit", "Delete"]);
+  });
 });

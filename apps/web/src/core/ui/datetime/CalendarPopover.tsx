@@ -25,6 +25,14 @@ const DOW = [
   { key: "sun", label: "S" },
 ];
 
+function getDayTone(isSelected: boolean, isDisabled: boolean, isOutsideMonth: boolean): string {
+  if (isSelected) return "bg-[var(--color-accent)] text-[var(--color-accent-foreground)]";
+  if (isDisabled) return "cursor-not-allowed text-[var(--color-muted)] opacity-40";
+  return isOutsideMonth
+    ? "text-[var(--color-muted)] hover:bg-[var(--color-canvas)]"
+    : "text-[var(--color-ink)] hover:bg-[var(--color-canvas)]";
+}
+
 /**
  * The calendar popover used by DatePicker — month grid, month nav, and a
  * Today/Clear footer. Exposed so other surfaces (e.g. the Today header) can
@@ -38,6 +46,9 @@ export function CalendarPopover({
   triggerLabel,
   align = "start",
   showClear = true,
+  clearLabel = "Clear",
+  minDate = null,
+  maxDate = null,
 }: {
   value: string | null;
   onChange: (v: string | null) => void;
@@ -46,6 +57,10 @@ export function CalendarPopover({
   triggerLabel?: string;
   align?: "start" | "end";
   showClear?: boolean;
+  clearLabel?: string;
+  /** ISO days outside [minDate, maxDate] cannot be picked; null leaves that side open */
+  minDate?: string | null;
+  maxDate?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => (value ? parseISO(value) : new Date()));
@@ -56,6 +71,9 @@ export function CalendarPopover({
   const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
   const selected = value ? parseISO(value) : null;
   const today = new Date();
+  const todayIso = format(today, "yyyy-MM-dd");
+  const isPickable = (iso: string) =>
+    (minDate === null || iso >= minDate) && (maxDate === null || iso <= maxDate);
 
   return (
     <Popover
@@ -101,21 +119,19 @@ export function CalendarPopover({
             const sel = selected && isSameDay(d, selected);
             const out = !isSameMonth(d, view);
             const isToday = isSameDay(d, today);
+            const isDisabled = !isPickable(iso);
             return (
               <button
                 key={iso}
                 type="button"
+                disabled={isDisabled}
                 onClick={() => {
                   onChange(iso);
                   setOpen(false);
                 }}
                 className={cx(
                   "grid h-8 place-items-center rounded-[var(--radius-sm)] font-sans text-[12px] tabular-nums transition-colors duration-150",
-                  sel
-                    ? "bg-[var(--color-accent)] text-[var(--color-accent-foreground)]"
-                    : out
-                      ? "text-[var(--color-muted)] hover:bg-[var(--color-canvas)]"
-                      : "text-[var(--color-ink)] hover:bg-[var(--color-canvas)]",
+                  getDayTone(Boolean(sel), isDisabled, out),
                   !sel && isToday && "ring-1 ring-inset ring-[var(--color-accent)]",
                 )}
               >
@@ -128,11 +144,12 @@ export function CalendarPopover({
         <div className="mt-3 flex items-center justify-between border-t border-[var(--color-line)] pt-3">
           <button
             type="button"
+            disabled={!isPickable(todayIso)}
             onClick={() => {
-              onChange(format(today, "yyyy-MM-dd"));
+              onChange(todayIso);
               setOpen(false);
             }}
-            className="font-sans text-[11px] font-medium text-[var(--color-muted)] transition-colors duration-150 hover:text-[var(--color-accent)]"
+            className="font-sans text-[11px] font-medium text-[var(--color-muted)] transition-colors duration-150 hover:text-[var(--color-accent)] disabled:opacity-40 disabled:hover:text-[var(--color-muted)]"
           >
             Today
           </button>
@@ -145,7 +162,7 @@ export function CalendarPopover({
               }}
               className="font-sans text-[11px] font-medium text-[var(--color-muted)] transition-colors duration-150 hover:text-[var(--color-signal)]"
             >
-              Clear
+              {clearLabel}
             </button>
           )}
         </div>

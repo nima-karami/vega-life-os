@@ -92,7 +92,8 @@ export interface UiSlice {
   setPendingFinanceEntry: (entry: string | null) => void;
 
   toast: ToastState | null;
-  pushToast: (msg: string) => void;
+  /** `action` adds one button and holds the toast a little longer so it can be reached */
+  pushToast: (msg: string, action?: ToastAction) => void;
   /** A sticky toast with a single action (e.g. the PWA "Reload" prompt). Stays until dismissed or acted on. */
   pushActionToast: (msg: string, action: ToastAction) => void;
   /** A sticky write-failure toast with a Retry action (online-first revert path). */
@@ -113,6 +114,8 @@ interface ToastState {
   icon?: ComponentType<{ className?: string }>;
 }
 
+const TOAST_MS = 2600;
+const ACTION_TOAST_MS = 6000;
 const THEME_KEY = "vega.theme";
 const SETTINGS_KEY = "vega.settings";
 function initialTheme(): ThemeMode {
@@ -261,12 +264,15 @@ export const createUiSlice: Slice<UiSlice> = (set, get) => ({
   setPendingFinanceEntry: (pendingFinanceEntry) => set({ pendingFinanceEntry }),
 
   toast: null,
-  pushToast: (message) => {
-    const toast: ToastState = { message };
+  pushToast: (message, action) => {
+    const toast: ToastState = { message, action };
     set({ toast });
-    setTimeout(() => {
-      if (get().toast === toast) set({ toast: null });
-    }, 2600);
+    setTimeout(
+      () => {
+        if (get().toast === toast) set({ toast: null });
+      },
+      action ? ACTION_TOAST_MS : TOAST_MS,
+    );
   },
   pushActionToast: (message, action) => set({ toast: { message, action, sticky: true } }),
   pushRetryToast: (message, onRetry) =>
