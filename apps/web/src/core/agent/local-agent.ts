@@ -1,7 +1,9 @@
 import { todayISO } from "@vega/shared";
 import { format, subDays } from "date-fns";
+import { getLiveGoals } from "@/core/lib/live-entities";
 import { type RootState, useStore } from "@/core/store";
 import type { Task } from "@/features/tasks/model";
+import { getActiveValues } from "@/features/values/selectors";
 import {
   buildCloseTaskAction,
   buildFocusGoalAction,
@@ -107,8 +109,8 @@ const matchPlanWeek: IntentMatcher = (query, state) => {
 const matchFocusGoal: IntentMatcher = (query, state) => {
   const focus = query.match(/^focus\s+(.+)/i);
   if (!focus) return [];
-  return rankByName(state.goals, focus[1], (g) => g.name, 0.3, 2).map((g) =>
-    buildFocusGoalAction(state, g, `focus-${g.id}`, "target"),
+  return rankByName(getLiveGoals(state.goals, state.values), focus[1], (g) => g.name, 0.3, 2).map(
+    (g) => buildFocusGoalAction(state, g, `focus-${g.id}`, "target"),
   );
 };
 
@@ -178,7 +180,7 @@ const matchBacklogQuery: IntentMatcher = (query, state) =>
     : [];
 
 const matchValueQuery: IntentMatcher = (query, state) =>
-  state.values
+  getActiveValues(state.values)
     .filter((v) => score(query, v.name) >= 1)
     .map((v) => ({
       id: `q-val-${v.id}`,
@@ -196,7 +198,7 @@ const matchValueQuery: IntentMatcher = (query, state) =>
     }));
 
 const matchGoalQuery: IntentMatcher = (query, state) =>
-  state.goals
+  getLiveGoals(state.goals, state.values)
     .filter((g) => score(query, g.name) >= 1)
     .map((g) => ({
       id: `q-goal-${g.id}`,

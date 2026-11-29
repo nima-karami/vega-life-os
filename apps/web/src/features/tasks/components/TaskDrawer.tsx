@@ -1,5 +1,6 @@
 import { Button, Modal, useOverlayState } from "@heroui/react";
 import { formatLongDate } from "@vega/shared";
+import { getOfferedGoals, getOfferedHabits } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import {
   DatePicker,
@@ -13,6 +14,7 @@ import {
 } from "@/core/ui";
 import { getHabitMoveWindow } from "@/features/today/earlier-days";
 import { ValueWhy } from "@/features/values/components/ValueWhy";
+import { buildValueOptions } from "@/features/values/selectors";
 import { useValueVoteToast } from "@/features/values/useValueVoteToast";
 import { getTaskLineage } from "../lineage";
 import { STATUS_LABEL, type Task, type TaskStatus } from "../model";
@@ -41,8 +43,12 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
   const whyValue = task ? getTaskLineage(task, { values, goals, habits }).value : undefined;
 
   // Goals scoped to the task's value (when set) — keeps the link coherent.
-  const goalOptions = task?.valueId ? goals.filter((g) => g.valueId === task.valueId) : goals;
-  const activeHabits = habits.filter((h) => (h.archivedAt ?? null) === null);
+  const goalOptions = getOfferedGoals(
+    task?.valueId ? goals.filter((g) => g.valueId === task.valueId) : goals,
+    values,
+    task?.goalId,
+  );
+  const habitOptions = getOfferedHabits(habits, values, task?.habitId);
   const habitPlan = habits.find((h) => h.id === task?.habitId)?.plan ?? "";
   const moveWindow = task ? getHabitMoveWindow(task, habits, tasks) : { min: null, max: null };
   const responsive = useCompactModal();
@@ -105,7 +111,7 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
                       onValueChange={(v) => linkTaskToHabit(task.id, v === NONE ? null : v)}
                       options={[
                         { value: NONE, label: "None" },
-                        ...activeHabits.map((h) => ({ value: h.id, label: h.name })),
+                        ...habitOptions.map((h) => ({ value: h.id, label: h.name })),
                       ]}
                     />
                   </SelectField>
@@ -128,7 +134,7 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
                         }
                         options={[
                           { value: NONE, label: "None" },
-                          ...values.map((v) => ({ value: v.id, label: v.name })),
+                          ...buildValueOptions(values, task.valueId ?? undefined),
                         ]}
                       />
                     </SelectField>

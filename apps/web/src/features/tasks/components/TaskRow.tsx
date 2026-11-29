@@ -1,4 +1,5 @@
 import { ALIGN_LABEL, getAlignment } from "@/core/lib/align";
+import { findLiveValue } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import { cx, Icon, Tag } from "@/core/ui";
 import { useValueVoteToast } from "@/features/values/useValueVoteToast";
@@ -22,7 +23,7 @@ export function TaskRow({
 }) {
   const cycleStatus = useStore((s) => s.cycleStatus);
   const announceVote = useValueVoteToast();
-  const value = useStore((s) => s.values.find((v) => v.id === task.valueId));
+  const value = useStore((s) => findLiveValue(s.values, task.valueId));
   const isResolved = task.status === "done" || task.status === "skip";
   const box = STATUS_BOX[task.status];
 

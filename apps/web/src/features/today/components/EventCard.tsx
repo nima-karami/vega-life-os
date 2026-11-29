@@ -1,6 +1,7 @@
 import { Card } from "@heroui/react";
 import { addMinutes } from "@vega/shared";
 import { useNowMs } from "@/core/lib/clock";
+import { findLiveGoal, findLiveValue } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import { cx, getValueStripeStyle, Icon, Lineage, ROW_META_CLASS } from "@/core/ui";
 import type { CalendarEvent } from "@/features/calendar-sync";
@@ -27,8 +28,8 @@ export function EventCard({
   onOpen: (e: CalendarEvent) => void;
 }) {
   const nowMs = useNowMs();
-  const value = useStore((s) => s.values.find((v) => v.id === event.valueId));
-  const goal = useStore((s) => s.goals.find((g) => g.id === event.goalId));
+  const value = useStore((s) => findLiveValue(s.values, event.valueId));
+  const goal = useStore((s) => findLiveGoal(s.goals, s.values, event.goalId));
   const isPast = dimWhenPast && hasEventEnded(event, nowMs, zone);
   const lineage = { value, goal, fromHabit: false };
   const isTimed = event.time != null;

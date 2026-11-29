@@ -1,6 +1,7 @@
 import { Button, ButtonGroup, Switch } from "@heroui/react";
 import { getNextOccurrence, type HabitLifecycle, habitLifecycle, todayISO } from "@vega/shared";
 import { useEffect, useMemo, useState } from "react";
+import { getOfferedGoals } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import { cx, DurationStepper, EditorField, NONE, Select, TimePicker } from "@/core/ui";
 import { getGoalsForValue } from "@/features/goals/selectors";
@@ -35,7 +36,10 @@ export function HabitFields({ habit }: { habit: Habit }) {
   const isArchived = lifecycle === "archived";
   const draft = useMemo(() => buildDraftFromHabit(habit), [habit]);
 
-  const goalOptions = useMemo(() => getGoalsForValue(goals, habit.valueId), [goals, habit.valueId]);
+  const goalOptions = useMemo(
+    () => getOfferedGoals(getGoalsForValue(goals, habit.valueId), values, habit.goalId),
+    [goals, values, habit.valueId, habit.goalId],
+  );
   const conflicts = useMemo(
     () =>
       draft.repeat === "weekly"

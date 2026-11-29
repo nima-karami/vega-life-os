@@ -5,6 +5,7 @@
  * The store-bound hook `useTaskLineage` wraps it for component use.
  */
 import { findById } from "@/core/lib/id-index";
+import { isGoalLive, isValueArchived } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import type { Goal } from "@/features/goals/model";
 import type { Habit } from "@/features/habits/model";
@@ -27,7 +28,8 @@ interface LineageCtx {
 
 /**
  * Pure, testable implementation.
- * Never throws on dangling ids — missing fields resolve to `undefined`.
+ * Never throws on dangling ids — missing fields resolve to `undefined`, and so do an
+ * archived value and an archived goal: a task keeps its link but no longer shows it.
  */
 export function getTaskLineage(task: Task, ctx: LineageCtx): TaskLineage {
   const habit = findById(ctx.habits, task.habitId);
@@ -39,7 +41,12 @@ export function getTaskLineage(task: Task, ctx: LineageCtx): TaskLineage {
 
   const fromHabit = task.kind === "habit" || task.habitId != null;
 
-  return { value, goal, habit, fromHabit };
+  return {
+    value: value && !isValueArchived(value) ? value : undefined,
+    goal: goal && isGoalLive(goal, ctx.values) ? goal : undefined,
+    habit,
+    fromHabit,
+  };
 }
 
 /**

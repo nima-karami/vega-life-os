@@ -4,8 +4,9 @@
 import { reorderByIds, VALUE_IDENTITY_MAX } from "@vega/shared";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { isGoalArchived } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
-import { CreateNameDialog, Icon, IconField, Menu, SortableList } from "@/core/ui";
+import { CreateNameDialog, Disclosure, Icon, IconField, Menu, SortableList } from "@/core/ui";
 import { GoalEntityCard } from "@/features/goals/components/GoalEntityCard";
 import { getValueColor, VALUE_HUES } from "./color";
 import { DeleteValueDialog } from "./components/DeleteValueDialog";
@@ -54,7 +55,9 @@ function ValueDetail({ value }: { value: Value }) {
   // Naming it is the save — a stray tap must not leave a nameless goal or habit behind.
   const [pendingCreate, setPendingCreate] = useState<"goal" | "habit" | null>(null);
 
-  const valueGoals = goals.filter((g) => g.valueId === value.id).sort((a, b) => a.order - b.order);
+  const ownGoals = goals.filter((g) => g.valueId === value.id).sort((a, b) => a.order - b.order);
+  const valueGoals = ownGoals.filter((g) => !isGoalArchived(g));
+  const archivedGoals = ownGoals.filter(isGoalArchived);
   const valueHabits = habits.filter((h) => h.valueId === value.id);
   const isArchived = value.archivedAt !== null;
   const isResting = !isArchived && value.restingAt !== null;
@@ -176,6 +179,13 @@ function ValueDetail({ value }: { value: Value }) {
           <div className="mt-1">
             <DetailAction icon="plus" label="Add goal" onPress={() => setPendingCreate("goal")} />
           </div>
+          <Disclosure label="archived goals" count={archivedGoals.length}>
+            <div className="space-y-3">
+              {archivedGoals.map((g) => (
+                <GoalEntityCard key={g.id} goal={g} value={value} />
+              ))}
+            </div>
+          </Disclosure>
         </DetailSection>
 
         <HabitSection habits={valueHabits} value={value} onAdd={() => setPendingCreate("habit")} />

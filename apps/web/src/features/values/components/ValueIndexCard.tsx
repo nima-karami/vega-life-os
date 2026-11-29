@@ -1,5 +1,6 @@
 import { useReducedMotion } from "framer-motion";
 import { Link } from "react-router";
+import { isHabitArchived } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import {
   CardFill,
@@ -40,7 +41,7 @@ export function ValueIndexCard({
 
   const valueGoals = goals.filter((g) => g.valueId === value.id).sort((a, b) => a.order - b.order);
   const { open, closed } = splitGoals(valueGoals);
-  const loose = habits.filter((h) => h.valueId === value.id && !h.goalId);
+  const loose = habits.filter((h) => h.valueId === value.id && !h.goalId && !isHabitArchived(h));
   const fill = getValueCardFill(value);
   const path = `/values/${value.id}`;
   const isCarried = useIsEntityCarried(path);

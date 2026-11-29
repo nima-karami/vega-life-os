@@ -1,6 +1,7 @@
 import { arrayMove, deriveProgress, getPresetRange, planGoalDetach, uid } from "@vega/shared";
 import { saveBulkPut, savePut, saveRemove } from "@/core/store/persist";
 import type { Slice } from "@/core/store/slice";
+import { getActiveValues } from "@/features/values/selectors";
 import type { Goal, Subgoal } from "./model";
 
 export interface GoalsSlice {
@@ -23,7 +24,7 @@ export const createGoalsSlice: Slice<GoalsSlice> = (set, get) => ({
     const quarter = getPresetRange("quarter");
     const goal: Goal = {
       id: patch.id ?? uid("g_"),
-      valueId: patch.valueId ?? get().values[0]?.id ?? "",
+      valueId: patch.valueId ?? getActiveValues(get().values)[0]?.id ?? "",
       name: patch.name ?? "New goal",
       icon: patch.icon ?? "target",
       status: patch.status ?? "active",

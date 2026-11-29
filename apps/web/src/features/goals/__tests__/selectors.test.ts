@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Value } from "@/features/values/model";
 import type { Goal } from "../model";
 import { getFocusableGoals, getGoalPhase } from "../selectors";
 
@@ -16,6 +17,21 @@ const g = (over: Partial<Goal> = {}): Goal => ({
   ...over,
 });
 
+const value = (id: string, archivedAt: string | null = null): Value => ({
+  id,
+  name: id,
+  icon: "compass",
+  hue: "#000",
+  spectrum: "courage",
+  energy: 0.5,
+  desc: "",
+  order: 0,
+  archivedAt,
+  restingAt: null,
+  identity: "",
+});
+const VALUES = [value("v1"), value("v2", "2026-05-01T00:00:00.000Z")];
+
 describe("getFocusableGoals", () => {
   it("keeps only active goals, dropping backlog, paused, done, and abandoned", () => {
     const goals = [
@@ -26,10 +42,15 @@ describe("getFocusableGoals", () => {
       g({ id: "e", status: "abandoned" }),
       g({ id: "f", status: "active" }),
     ];
-    expect(getFocusableGoals(goals).map((goal) => goal.id)).toEqual(["a", "f"]);
+    expect(getFocusableGoals(goals, VALUES).map((goal) => goal.id)).toEqual(["a", "f"]);
   });
   it("returns an empty list when no goal is active", () => {
-    expect(getFocusableGoals([g({ status: "done" }), g({ status: "backlog" })])).toEqual([]);
+    expect(getFocusableGoals([g({ status: "done" }), g({ status: "backlog" })], VALUES)).toEqual(
+      [],
+    );
+  });
+  it("drops an active goal whose value is archived", () => {
+    expect(getFocusableGoals([g({ id: "a", valueId: "v2" })], VALUES)).toEqual([]);
   });
 });
 
