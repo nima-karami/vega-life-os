@@ -581,7 +581,7 @@ test("the undo bar clears the nav and a nav tab still navigates under it (390px)
   await page.locator('main [aria-label^="Actions for "]').first().click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
 
-  const undoBar = page.getByRole("status").filter({ hasText: "Task deleted" });
+  const undoBar = page.getByRole("status").filter({ hasText: "Deleted" });
   await expect(undoBar).toBeVisible();
   await expect
     .poll(() => navOverlap(page, undoBar), {

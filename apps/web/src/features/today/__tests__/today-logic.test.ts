@@ -10,12 +10,14 @@ import {
   type CaptureDraft,
   describeDay,
   describeDestination,
+  describeMove,
   describeOriginalDay,
   getGoalsForValue,
   getTaskDensity,
   hasEventEnded,
   isDayCleared,
   layoutDay,
+  quoteTitle,
   reorderTasksInDay,
   resolveViewDate,
   shouldShowEveningCard,
@@ -545,10 +547,36 @@ describe("shouldShowEveningCard", () => {
 });
 
 describe("describeDestination()", () => {
-  it("names today, another day, or no day", () => {
+  it("names today, tomorrow, another day, or no day", () => {
     expect(describeDestination(TODAY, TODAY)).toBe("today");
-    expect(describeDestination("2026-12-03", TODAY)).toBe("Thu · Dec 3");
+    expect(describeDestination("2026-12-03", TODAY)).toBe("Thu, Dec 3");
     expect(describeDestination(null, TODAY)).toBe("Unscheduled");
+  });
+
+  it("calls the next day tomorrow, across a month end too", () => {
+    expect(describeDestination("2026-12-01", "2026-11-30")).toBe("tomorrow");
+  });
+});
+
+describe("quoteTitle()", () => {
+  it("quotes a title and cuts a long one short", () => {
+    expect(quoteTitle("Call the dentist")).toBe("“Call the dentist”");
+    expect(quoteTitle("Renew the car insurance before it lapses on Friday")).toBe(
+      "“Renew the car insurance before i…”",
+    );
+  });
+});
+
+describe("describeMove()", () => {
+  it("names the one task that moved, or counts several", () => {
+    const one = task({ title: "Call the dentist", date: "2026-11-20" });
+    expect(describeMove([one], TODAY, TODAY)).toBe("Moved “Call the dentist” to today");
+    expect(describeMove([one, one, one], TODAY, TODAY)).toBe("Moved 3 tasks to today");
+  });
+
+  it("says scheduled for a task that had no day", () => {
+    const undated = task({ title: "Call the dentist", date: null });
+    expect(describeMove([undated], TODAY, TODAY)).toBe("Scheduled “Call the dentist” for today");
   });
 });
 

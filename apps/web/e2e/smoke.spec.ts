@@ -220,7 +220,7 @@ test("the undo bar keeps its desktop offset of 24px above the viewport bottom", 
   await page.getByRole("menuitem", { name: "Delete" }).click();
 
   // No nav band above sm, so the phone lift must never fire here: bottom-6 stands.
-  const undoBar = page.getByRole("status").filter({ hasText: "Task deleted" });
+  const undoBar = page.getByRole("status").filter({ hasText: "Deleted" });
   await expect(undoBar).toBeVisible();
   await expect
     .poll(

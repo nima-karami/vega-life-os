@@ -40,6 +40,7 @@ import {
   describeEmptyDay,
   findLiveCopy,
   isDayCleared,
+  quoteTitle,
   shouldShowEveningCard,
 } from "./today-logic";
 import { useDayLayout } from "./useDayLayout";
@@ -87,7 +88,6 @@ export function TodayPage() {
 
   const habits = useStore((s) => s.habits);
   const pushToast = useStore((s) => s.pushToast);
-  const dismissToast = useStore((s) => s.dismissToast);
   const values = useStore((s) => s.values);
   const earlierTasks = useMemo(
     () => (isToday ? listEarlierTasks(tasks, getGeneratingHabits(habits, values), today) : []),
@@ -105,7 +105,7 @@ export function TodayPage() {
 
   function handleScheduleToday(task: Task) {
     if (fitsToday(task)) handleMoveTasks([task], today);
-    else pushToast("Today already has this habit");
+    else pushToast(`${quoteTitle(task.title)} is already on today`);
   }
 
   function handleAdded(task: Task) {
@@ -113,15 +113,12 @@ export function TodayPage() {
     if (task.date === viewDate) return;
     const destination = task.date;
     pushToast(
-      `Added to ${describeDestination(destination, today)}`,
+      `Added ${quoteTitle(task.title)} to ${describeDestination(destination, today)}`,
       destination === null
         ? undefined
         : {
             label: "View",
-            onClick: () => {
-              dismissToast();
-              setViewDate(destination);
-            },
+            onClick: () => setViewDate(destination),
           },
     );
   }

@@ -40,7 +40,6 @@ export function MoveTaskModal({
           <DatePicker
             label="Date"
             value={task.date}
-            showClear={false}
             minDate={moveWindow.min}
             maxDate={moveWindow.max}
             onChange={(date) => date && onPick(task, date)}

@@ -30,6 +30,7 @@ export { IconField } from "./IconField";
 export type { IconState } from "./icons";
 export { getIconStateStyle, Ic, Icon } from "./icons";
 export { getValueStripeStyle, Lineage } from "./lineage";
+export { MessageAction } from "./MessageAction";
 export type { MenuItem } from "./menu";
 export { Menu } from "./menu";
 export { draftSafeBackdrop } from "./modal";

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons";
 import { Popover } from "../popover";
+import { ClearFieldButton } from "./ClearFieldButton";
 import { PickerField, triggerCx } from "./picker-field";
 
 const formatMinutes = (m: number) =>
@@ -76,99 +77,91 @@ export function TimeRange({
     onChange({ time: formatMinutes(start), durationMin: Math.max(15, e - start) });
   };
 
+  const canClear = clearable && value.time !== null;
+  const clearTime = () => onChange({ time: null, durationMin: value.durationMin });
+
   return (
     <PickerField label={label}>
-      <Popover
-        open={open}
-        onOpenChange={setOpen}
-        align="start"
-        triggerClassName={triggerCx}
-        triggerContent={
-          <>
-            <span className={value.time ? "" : "text-[var(--color-muted)]"}>
-              {value.time && end != null ? `${value.time}-${formatMinutes(end)}` : "No time"}
-            </span>
-            <span className="flex items-center gap-1.5 shrink-0">
-              {value.time && (
-                <span className="font-sans text-[11px] text-[var(--color-muted)]">
-                  {fmtLen(value.durationMin)}
-                </span>
+      <div className="flex items-center gap-2">
+        <Popover
+          open={open}
+          onOpenChange={setOpen}
+          align="start"
+          triggerClassName={triggerCx}
+          triggerContent={
+            <>
+              <span className={value.time ? "" : "text-[var(--color-muted)]"}>
+                {value.time && end != null ? `${value.time}-${formatMinutes(end)}` : "No time"}
+                {value.time && (
+                  <span className="ms-1.5 text-[var(--color-muted)]">
+                    ({fmtLen(value.durationMin)})
+                  </span>
+                )}
+              </span>
+              {!canClear && (
+                <Icon name="clock" size={13} className="shrink-0 text-[var(--color-muted)]" />
               )}
-              <Icon name="clock" size={13} className="text-[var(--color-muted)]" />
-            </span>
-          </>
-        }
-      >
-        <div className="w-[228px] p-1.5">
-          <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
-            <span className="font-sans text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
+            </>
+          }
+        >
+          <div className="w-[228px] p-1.5">
+            <span className="block px-2 pb-1.5 pt-1 font-sans text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-muted)]">
               start · end
             </span>
-            {value.time && clearable && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChange({ time: null, durationMin: value.durationMin });
-                  setOpen(false);
-                }}
-                className="font-sans text-[11px] font-medium text-[var(--color-muted)] transition-colors duration-150 hover:text-[var(--color-signal)]"
+            <div className="grid grid-cols-2 gap-1.5">
+              <div
+                ref={startColRef}
+                className="flex max-h-[220px] flex-col overflow-y-auto border-r border-[var(--color-line)] pr-1.5"
               >
-                Clear
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <div
-              ref={startColRef}
-              className="flex max-h-[220px] flex-col overflow-y-auto border-r border-[var(--color-line)] pr-1.5"
-            >
-              {slots(MIN, MAX - 15).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => pickStart(m)}
-                  data-sel={start === m}
-                  className={cx(
-                    "rounded-[var(--radius-sm)] px-2 py-1.5 text-left font-sans text-[13px] tabular-nums transition-colors duration-150",
-                    start === m
-                      ? "bg-[var(--color-accent)] text-[var(--color-accent-foreground)]"
-                      : "text-[var(--color-ink)] hover:bg-[var(--color-canvas)]",
-                  )}
-                >
-                  {formatMinutes(m)}
-                </button>
-              ))}
-            </div>
-            <div ref={endColRef} className="flex max-h-[220px] flex-col overflow-y-auto">
-              {start == null ? (
-                <span className="px-2 py-2 font-sans text-[11px] text-[var(--color-muted)]">
-                  pick a start first
-                </span>
-              ) : (
-                slots(start + 15, MAX).map((m) => (
+                {slots(MIN, MAX - 15).map((m) => (
                   <button
                     key={m}
                     type="button"
-                    onClick={() => {
-                      pickEnd(m);
-                      setOpen(false);
-                    }}
-                    data-sel={end === m}
+                    onClick={() => pickStart(m)}
+                    data-sel={start === m}
                     className={cx(
                       "rounded-[var(--radius-sm)] px-2 py-1.5 text-left font-sans text-[13px] tabular-nums transition-colors duration-150",
-                      end === m
+                      start === m
                         ? "bg-[var(--color-accent)] text-[var(--color-accent-foreground)]"
                         : "text-[var(--color-ink)] hover:bg-[var(--color-canvas)]",
                     )}
                   >
                     {formatMinutes(m)}
                   </button>
-                ))
-              )}
+                ))}
+              </div>
+              <div ref={endColRef} className="flex max-h-[220px] flex-col overflow-y-auto">
+                {start == null ? (
+                  <span className="px-2 py-2 font-sans text-[11px] text-[var(--color-muted)]">
+                    pick a start first
+                  </span>
+                ) : (
+                  slots(start + 15, MAX).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        pickEnd(m);
+                        setOpen(false);
+                      }}
+                      data-sel={end === m}
+                      className={cx(
+                        "rounded-[var(--radius-sm)] px-2 py-1.5 text-left font-sans text-[13px] tabular-nums transition-colors duration-150",
+                        end === m
+                          ? "bg-[var(--color-accent)] text-[var(--color-accent-foreground)]"
+                          : "text-[var(--color-ink)] hover:bg-[var(--color-canvas)]",
+                      )}
+                    >
+                      {formatMinutes(m)}
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </Popover>
+        </Popover>
+        {canClear && <ClearFieldButton label={label} onClear={clearTime} />}
+      </div>
     </PickerField>
   );
 }
