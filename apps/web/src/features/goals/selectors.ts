@@ -1,13 +1,16 @@
 import { daysBetween, todayISO } from "@vega/shared";
+import { getLiveGoals } from "@/core/lib/live-entities";
 import type { Habit } from "@/features/habits/model";
 import type { Task } from "@/features/tasks/model";
+import type { Value } from "@/features/values/model";
 import type { Goal } from "./model";
 
 export const getGoalsForValue = (goals: Goal[], valueId: string) =>
   goals.filter((g) => g.valueId === valueId).sort((a, b) => a.order - b.order);
 
-/** Goals worth focusing the calendar on: only those actively in progress. */
-export const getFocusableGoals = (goals: Goal[]) => goals.filter((g) => g.status === "active");
+/** Goals worth focusing the calendar on: only those actively in progress under a live value. */
+export const getFocusableGoals = (goals: Goal[], values: Value[]) =>
+  getLiveGoals(goals, values).filter((g) => g.status === "active");
 
 export const getHabitsForGoal = (habits: Habit[], goalId: string) =>
   habits.filter((h) => h.goalId === goalId);

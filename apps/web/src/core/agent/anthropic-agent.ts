@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { todayISO } from "@vega/shared";
+import { getLiveGoals } from "@/core/lib/live-entities";
 import { type RootState, useStore } from "@/core/store";
+import { getActiveValues } from "@/features/values/selectors";
 import {
   buildCloseTaskAction,
   buildFocusGoalAction,
@@ -88,8 +90,8 @@ function buildAgentContext(): string {
   const open = state.tasks.filter((t) => t.status !== "done" && t.status !== "skip");
   return JSON.stringify({
     today: todayISO(),
-    values: state.values.map((v) => ({ id: v.id, name: v.name })),
-    goals: state.goals.map((g) => ({
+    values: getActiveValues(state.values).map((v) => ({ id: v.id, name: v.name })),
+    goals: getLiveGoals(state.goals, state.values).map((g) => ({
       id: g.id,
       name: g.name,
       progress: Math.round(g.progress * 100),

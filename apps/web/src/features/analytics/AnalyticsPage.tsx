@@ -3,10 +3,12 @@ import { isHabitActive } from "@vega/shared";
 import { type ReactNode, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { useTodayISO } from "@/core/lib/clock";
+import { getLiveGoals, getLiveHabits } from "@/core/lib/live-entities";
 import { useQuietMode, useStore } from "@/core/store";
 import { cx, Icon, Panel, SectionHead } from "@/core/ui";
 import { computeHabitConsistency, groupHabitsByValue } from "@/features/habits";
 import { ReviewSection } from "@/features/review/ReviewSection";
+import { getActiveValues } from "@/features/values/selectors";
 import { CHART_PRIMARY } from "./chart-constants";
 import { ConsistencyHeatmap } from "./components/ConsistencyHeatmap";
 import { GoalTrajectory } from "./components/GoalTrajectory";
@@ -100,11 +102,15 @@ function AnalyticsSection() {
     () => computeReflectionStats(journal, days, today),
     [journal, days, today],
   );
-  const goalsInWindow = useMemo(() => getGoalsInWindow(goals, days, today), [goals, days, today]);
+  const goalsInWindow = useMemo(
+    () => getGoalsInWindow(getLiveGoals(goals, values), days, today),
+    [goals, values, days, today],
+  );
+  const liveValues = useMemo(() => getActiveValues(values), [values]);
   const habitRanked = useMemo(
     () =>
       groupHabitsByValue(
-        habits.filter(isHabitActive).filter((habit) => habit.tracked),
+        getLiveHabits(habits, values).filter((habit) => isHabitActive(habit) && habit.tracked),
         values,
       )
         .flatMap((g) => g.habits)
@@ -168,7 +174,7 @@ function AnalyticsSection() {
           <>
             <SectionHead title="Values" meta={`${days}d`} />
             <div className="mt-4 space-y-2.5">
-              {values.map((v) => (
+              {liveValues.map((v) => (
                 <ValueBalanceBar
                   key={v.id}
                   valueId={v.id}

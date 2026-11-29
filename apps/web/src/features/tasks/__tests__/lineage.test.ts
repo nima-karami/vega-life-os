@@ -161,3 +161,40 @@ describe("getTaskLineage", () => {
     expect(result.goal?.id).toBe("g2"); // task.goalId wins
   });
 });
+
+describe("getTaskLineage with archived parents", () => {
+  const ARCHIVED_AT = "2026-05-01T00:00:00.000Z";
+
+  it("drops an abandoned goal but keeps its live value", () => {
+    const abandoned: Goal = { ...goal, status: "abandoned" };
+    const lineage = getTaskLineage(makeTask({ goalId: "g1" }), {
+      values: [value],
+      goals: [abandoned],
+      habits: [],
+    });
+    expect(lineage.goal).toBeUndefined();
+    expect(lineage.value).toBe(value);
+  });
+
+  it("drops an archived value and the goal under it", () => {
+    const archived: Value = { ...value, archivedAt: ARCHIVED_AT };
+    const lineage = getTaskLineage(makeTask({ valueId: "v1", goalId: "g1" }), {
+      values: [archived],
+      goals: [goal],
+      habits: [],
+    });
+    expect(lineage.value).toBeUndefined();
+    expect(lineage.goal).toBeUndefined();
+  });
+
+  it("still marks a task from an archived habit as a habit task", () => {
+    const archived: Habit = { ...habit, archivedAt: ARCHIVED_AT };
+    const lineage = getTaskLineage(makeTask({ kind: "habit", habitId: "h1" }), {
+      values: [value],
+      goals: [goal],
+      habits: [archived],
+    });
+    expect(lineage.fromHabit).toBe(true);
+    expect(lineage.value).toBe(value);
+  });
+});

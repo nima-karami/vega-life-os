@@ -1,5 +1,6 @@
 import { Button, Modal, useOverlayState } from "@heroui/react";
 import { useState } from "react";
+import { getOfferedGoals } from "@/core/lib/live-entities";
 import {
   cx,
   DatePicker,
@@ -14,6 +15,7 @@ import {
 import type { Goal } from "@/features/goals/model";
 import { STATUS_LABEL, type Task, type TaskStatus } from "@/features/tasks";
 import type { Value } from "@/features/values/model";
+import { buildValueOptions } from "@/features/values/selectors";
 
 const STATUS_CHOICES: TaskStatus[] = ["todo", "done", "skip"];
 
@@ -53,7 +55,10 @@ export function BulkActionBar({
     setReschedule({ date: anchor?.date ?? "", time: anchor?.time ?? "09:00" });
   const openLineage = () => setLineage({ valueId: null, goalId: null });
 
-  const goalOptions = lineage?.valueId ? goals.filter((g) => g.valueId === lineage.valueId) : goals;
+  const goalOptions = getOfferedGoals(
+    lineage?.valueId ? goals.filter((g) => g.valueId === lineage.valueId) : goals,
+    values,
+  );
   const responsive = useCompactModal("sm");
   const lift = useBottomBarLift();
 
@@ -185,10 +190,7 @@ export function BulkActionBar({
                       onValueChange={(v) =>
                         setLineage({ valueId: v === NONE ? null : v, goalId: null })
                       }
-                      options={[
-                        { value: NONE, label: "No value" },
-                        ...values.map((v) => ({ value: v.id, label: v.name, hue: v.hue })),
-                      ]}
+                      options={[{ value: NONE, label: "No value" }, ...buildValueOptions(values)]}
                     />
                     <Select
                       ariaLabel="Goal"

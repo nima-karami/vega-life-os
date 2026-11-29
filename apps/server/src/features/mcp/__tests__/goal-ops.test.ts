@@ -1,4 +1,4 @@
-import { buildTask, type GoalCreate } from "@vega/shared";
+import { buildHabit, buildTask, type GoalCreate } from "@vega/shared";
 import { describe, expect, it } from "vitest";
 import { createLoadedCollection, type LoadedDataset } from "../ops/dataset-loader";
 import { planCreateGoal, planDeleteGoal, planEditSubgoals, planUpdateGoal } from "../ops/goal-ops";
@@ -160,11 +160,57 @@ describe("planEditSubgoals", () => {
 
 describe("planUpdateGoal", () => {
   it("overrides a manual progress while subgoals exist", () => {
-    const outcome = planUpdateGoal(goalDataset(), "g_ship", {
-      fields: { progress: 1 },
-      ignoredKeys: [],
-    });
+    const outcome = planUpdateGoal(
+      goalDataset(),
+      "g_ship",
+      { fields: { progress: 1 }, ignoredKeys: [] },
+      clock,
+    );
     expect(outcome.result).toMatchObject({ record: { progress: 0.5 }, note: expect.any(String) });
+  });
+});
+
+describe("planUpdateGoal moving a goal to another value", () => {
+  it("takes the goal's habits and their open tasks along, and leaves finished ones", () => {
+    const base = goalDataset();
+    const craft = base.values?.rows[0];
+    if (!craft) throw new Error("fixture has no value");
+    const habit = buildHabit(
+      { id: "h_write", name: "Write", valueId: "v_craft", goalId: "g_ship" },
+      { valueId: "v_craft", icon: "repeat" },
+    );
+    const task = (id: string, patch: object) =>
+      buildTask({ id, goalId: "g_ship", valueId: "v_craft", date: "2026-12-31", ...patch }, 0);
+    const dataset: LoadedDataset = {
+      ...base,
+      values: createLoadedCollection([
+        { row: craft, updateTime: "v" },
+        { row: { ...craft, id: "v_calm", name: "Calm" }, updateTime: "v2" },
+      ]),
+      habits: createLoadedCollection([{ row: { ...habit, ...ROW_META }, updateTime: "h" }]),
+      tasks: createLoadedCollection(
+        [
+          task("t_instance", { kind: "habit", habitId: "h_write", title: "Write" }),
+          task("t_oneoff", {}),
+          task("t_done", { status: "done" }),
+          task("t_other_value", { valueId: "v_calm" }),
+        ].map((row) => ({ row: { ...row, ...ROW_META }, updateTime: row.id })),
+      ),
+    };
+
+    const outcome = planUpdateGoal(
+      dataset,
+      "g_ship",
+      { fields: { valueId: "v_calm" }, ignoredKeys: [] },
+      clock,
+    );
+
+    const written = (collection: string) =>
+      outcome.changeSet.operations
+        .flatMap((op) => (op.collection === collection && op.kind === "put" ? [op.record.id] : []))
+        .sort();
+    expect(written("habits")).toEqual(["h_write"]);
+    expect(written("tasks")).toEqual(["t_instance", "t_oneoff"]);
   });
 });
 

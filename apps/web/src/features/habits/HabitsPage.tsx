@@ -2,6 +2,7 @@ import { habitLifecycle } from "@vega/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useRegisterCommands } from "@/app/commands";
+import { getLiveHabits, isHabitLive } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import { AddButton, CreateNameDialog, Disclosure } from "@/core/ui";
 import { getValueCardFill } from "@/features/values/color";
@@ -30,9 +31,10 @@ export function HabitsPage() {
 
   const valueById = useMemo(() => new Map(values.map((v) => [v.id, v])), [values]);
 
-  const active = useMemo(() => habits.filter((h) => habitLifecycle(h) === "active"), [habits]);
-  const paused = useMemo(() => habits.filter((h) => habitLifecycle(h) === "paused"), [habits]);
-  const archived = useMemo(() => habits.filter((h) => habitLifecycle(h) === "archived"), [habits]);
+  const live = useMemo(() => getLiveHabits(habits, values), [habits, values]);
+  const active = useMemo(() => live.filter((h) => habitLifecycle(h) === "active"), [live]);
+  const paused = useMemo(() => live.filter((h) => habitLifecycle(h) === "paused"), [live]);
+  const archived = useMemo(() => habits.filter((h) => !isHabitLive(h, values)), [habits, values]);
   const groups = useMemo(() => groupHabitsByValue(active, values), [active, values]);
   const pausedList = useMemo(
     () => groupHabitsByValue(paused, values).flatMap((g) => g.habits),
