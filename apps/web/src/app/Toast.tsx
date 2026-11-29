@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect } from "react";
 import { useStore } from "@/core/store";
-import { cx, useBottomBarLift } from "@/core/ui";
+import { cx, MessageAction, useBottomBarLift } from "@/core/ui";
 
 export function Toast() {
   const toast = useStore((s) => s.toast);
@@ -41,13 +41,14 @@ export function Toast() {
             {toast.icon && <toast.icon className="size-4 shrink-0 text-muted" />}
             <span className="flex-1">{toast.message}</span>
             {toast.action && (
-              <button
-                type="button"
-                onClick={toast.action.onClick}
-                className="shrink-0 font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2"
-              >
-                {toast.action.label}
-              </button>
+              <MessageAction
+                label={toast.action.label}
+                onPress={() => {
+                  const { onClick } = toast.action ?? {};
+                  dismissToast();
+                  onClick?.();
+                }}
+              />
             )}
             {toast.sticky && (
               <button

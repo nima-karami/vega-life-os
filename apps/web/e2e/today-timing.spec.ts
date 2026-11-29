@@ -54,8 +54,7 @@ async function captureTask(page: Page, title: string) {
 
 async function captureUndatedTask(page: Page, title: string) {
   const form = await openCapture(page, title);
-  await form.getByText("Date", { exact: true }).locator("..").getByRole("button").click();
-  await page.getByRole("button", { name: "No date", exact: true }).click();
+  await form.getByRole("button", { name: "Clear Date" }).click();
   await form.getByRole("button", { name: "Add task" }).click();
   await form.getByRole("button", { name: "Cancel" }).click();
 }
@@ -167,11 +166,11 @@ test.describe("task timing on Today", () => {
     await page.getByRole("button", { name: "Next day" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Tomorrow" })).toBeVisible();
     const form = await openCapture(page, title);
-    await form.getByText("Date", { exact: true }).locator("..").getByRole("button").click();
+    await form.getByText("Date", { exact: true }).locator("..").getByRole("button").first().click();
     await page.getByRole("button", { name: "Today", exact: true }).click();
     await form.getByRole("button", { name: "Add task" }).click();
 
-    const toast = page.getByRole("status").filter({ hasText: "Added to today" });
+    const toast = page.getByRole("status").filter({ hasText: "to today" });
     await toast.getByRole("button", { name: "View" }).click();
 
     await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
@@ -185,9 +184,7 @@ test.describe("task timing on Today", () => {
     const title = "E2E someday errand";
     await captureUndatedTask(page, title);
 
-    await expect(
-      page.getByRole("status").filter({ hasText: "Added to Unscheduled" }),
-    ).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "to Unscheduled" })).toBeVisible();
     await expect(taskCard(remaining(page), title)).toHaveCount(0);
     await expect
       .poll(async () => await storedTask(page, title))

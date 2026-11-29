@@ -17,6 +17,7 @@ import {
   minutesOf,
   partitionToday,
   reorderByIds,
+  shiftISO,
   type TodayGroups,
   todayISO,
 } from "@vega/shared";
@@ -72,10 +73,30 @@ export function buildTaskPatch(draft: CaptureDraft): Partial<Task> {
 
 const formatDayLabel = (isoDate: string) => format(parseISO(isoDate), "EEE · MMM d");
 
-/** Where a task just went, for the toast and the screen-reader announcement. */
+const TITLE_LIMIT = 32;
+
+/** A task title as a message names it: in quotes, cut short when long. */
+export function quoteTitle(title: string): string {
+  const shown = title.length > TITLE_LIMIT ? `${title.slice(0, TITLE_LIMIT).trimEnd()}…` : title;
+  return `“${shown}”`;
+}
+
+/** Where a task just went, as a message names it. */
 export function describeDestination(date: string | null, today: string): string {
   if (date === null) return "Unscheduled";
-  return date === today ? "today" : formatDayLabel(date);
+  if (date === today) return "today";
+  if (date === shiftISO(today, 1)) return "tomorrow";
+  return format(parseISO(date), "EEE, MMM d");
+}
+
+/** The message for tasks put on a day; one that had no day was scheduled, not moved. */
+export function describeMove(moved: Task[], date: string, today: string): string {
+  const destination = describeDestination(date, today);
+  const [only] = moved;
+  if (moved.length !== 1 || !only) return `Moved ${moved.length} tasks to ${destination}`;
+  return only.date == null
+    ? `Scheduled ${quoteTitle(only.title)} for ${destination}`
+    : `Moved ${quoteTitle(only.title)} to ${destination}`;
 }
 
 /** The day a task was first meant for; a habit task names its own turn, not a later move. */

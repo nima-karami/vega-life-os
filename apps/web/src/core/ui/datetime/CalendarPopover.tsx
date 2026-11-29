@@ -35,7 +35,7 @@ function getDayTone(isSelected: boolean, isDisabled: boolean, isOutsideMonth: bo
 
 /**
  * The calendar popover used by DatePicker — month grid, month nav, and a
- * Today/Clear footer. Exposed so other surfaces (e.g. the Today header) can
+ * Today footer. Exposed so other surfaces (e.g. the Today header) can
  * mount it behind a subtle custom trigger, without the field chrome.
  */
 export function CalendarPopover({
@@ -45,8 +45,6 @@ export function CalendarPopover({
   triggerClassName,
   triggerLabel,
   align = "start",
-  showClear = true,
-  clearLabel = "Clear",
   minDate = null,
   maxDate = null,
 }: {
@@ -56,8 +54,6 @@ export function CalendarPopover({
   triggerClassName?: string;
   triggerLabel?: string;
   align?: "start" | "end";
-  showClear?: boolean;
-  clearLabel?: string;
   /** ISO days outside [minDate, maxDate] cannot be picked; null leaves that side open */
   minDate?: string | null;
   maxDate?: string | null;
@@ -141,7 +137,7 @@ export function CalendarPopover({
           })}
         </div>
 
-        <div className="mt-3 flex items-center justify-between border-t border-[var(--color-line)] pt-3">
+        <div className="mt-3 flex items-center border-t border-[var(--color-line)] pt-3">
           <button
             type="button"
             disabled={!isPickable(todayIso)}
@@ -153,18 +149,6 @@ export function CalendarPopover({
           >
             Today
           </button>
-          {showClear && value && (
-            <button
-              type="button"
-              onClick={() => {
-                onChange(null);
-                setOpen(false);
-              }}
-              className="font-sans text-[11px] font-medium text-[var(--color-muted)] transition-colors duration-150 hover:text-[var(--color-signal)]"
-            >
-              {clearLabel}
-            </button>
-          )}
         </div>
       </div>
     </Popover>

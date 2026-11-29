@@ -1,5 +1,6 @@
-import { Button, Card } from "@heroui/react";
+import { Card } from "@heroui/react";
 import { cx } from "./cx";
+import { MessageAction } from "./MessageAction";
 import { useBottomBarLift } from "./useNavClearance";
 
 /** Inline undo affordance for a recent destructive action (no native confirm). */
@@ -34,14 +35,11 @@ export function UndoBar({
           <span className={cx("flex-1 text-sm", isInk ? "text-background" : "text-foreground")}>
             {message}
           </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            className={cx("shrink-0", isInk ? "text-background" : undefined)}
+          <MessageAction
+            label="Undo"
+            className={isInk ? "text-background" : undefined}
             onPress={onUndo}
-          >
-            Undo
-          </Button>
+          />
         </Card.Content>
       </Card>
     </div>

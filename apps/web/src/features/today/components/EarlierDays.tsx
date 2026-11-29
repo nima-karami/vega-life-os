@@ -84,7 +84,6 @@ export function EarlierDays({
                   <CalendarPopover
                     value={null}
                     onChange={(date) => date && onMove(task, date)}
-                    showClear={false}
                     align="end"
                     minDate={moveWindow.min}
                     maxDate={moveWindow.max}
