@@ -43,6 +43,7 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
   // Goals scoped to the task's value (when set) — keeps the link coherent.
   const goalOptions = task?.valueId ? goals.filter((g) => g.valueId === task.valueId) : goals;
   const activeHabits = habits.filter((h) => (h.archivedAt ?? null) === null);
+  const habitPlan = habits.find((h) => h.id === task?.habitId)?.plan ?? "";
   const moveWindow = task ? getHabitMoveWindow(task, habits, tasks) : { min: null, max: null };
   const responsive = useCompactModal();
   const state = useOverlayState({
@@ -73,6 +74,7 @@ export function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () =
                     aria-label="Task title"
                     className="h-12 w-full rounded-[12px] border border-border bg-surface px-3 text-xl font-semibold text-foreground outline-none transition-colors placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus"
                   />
+                  {habitPlan !== "" && <p className="text-sm text-muted">{habitPlan}</p>}
 
                   {whyValue && <ValueWhy value={whyValue} onNavigate={onClose} />}
 
