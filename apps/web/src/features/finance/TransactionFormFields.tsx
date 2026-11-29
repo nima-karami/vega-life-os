@@ -94,7 +94,6 @@ function AmountAndDate({
             if (txnDate !== null) onChange({ ...values, txnDate });
           }}
           align="end"
-          showClear={false}
           triggerLabel="Date"
           triggerClassName={PICKER_TRIGGER_CLASS}
           triggerContent={

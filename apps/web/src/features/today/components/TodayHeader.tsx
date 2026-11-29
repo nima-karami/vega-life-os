@@ -33,7 +33,6 @@ export function TodayHeader({
         <CalendarPopover
           value={viewDate}
           onChange={(v) => v && onViewDateChange(v)}
-          showClear={false}
           align="end"
           triggerLabel="Pick a date"
           triggerClassName="inline-grid h-8 w-8 place-items-center rounded-[8px] text-muted outline-none transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"

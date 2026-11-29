@@ -164,7 +164,6 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
         <DatePicker
           label="Date"
           value={draft.date}
-          clearLabel="No date"
           showClear={draft.habitId === null}
           onChange={(nextDate) =>
             setDraft((d) => ({ ...d, date: nextDate, time: nextDate === null ? null : d.time }))
