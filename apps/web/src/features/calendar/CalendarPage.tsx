@@ -111,7 +111,7 @@ export function CalendarPage() {
   const announceVote = useValueVoteToast();
   const focusGoalId = useStore((s) => s.focusGoalId);
   const setFocusGoal = useStore((s) => s.setFocusGoal);
-  const focusableGoals = useMemo(() => getFocusableGoals(goals), [goals]);
+  const focusableGoals = useMemo(() => getFocusableGoals(goals, values), [goals, values]);
 
   // Reset to "All" if the focused goal is no longer active (closed, paused, or removed).
   useEffect(() => {

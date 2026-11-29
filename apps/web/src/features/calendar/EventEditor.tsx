@@ -1,6 +1,7 @@
 import { Button, Modal, useOverlayState } from "@heroui/react";
 import { addMinutes, minutesOf } from "@vega/shared";
 import { useState } from "react";
+import { getOfferedGoals } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import {
   ConfirmDialog,
@@ -16,6 +17,7 @@ import {
 } from "@/core/ui";
 import type { CalendarEvent } from "@/features/calendar-sync";
 import { useValueColor } from "@/features/values";
+import { buildValueOptions } from "@/features/values/selectors";
 import { type ColumnSlot, getChipHeight, getChipTop, isOffWindow } from "./geometry";
 
 /**
@@ -147,7 +149,11 @@ export function EventEditor({
     },
   });
 
-  const goalOptions = event?.valueId ? goals.filter((g) => g.valueId === event.valueId) : goals;
+  const goalOptions = getOfferedGoals(
+    event?.valueId ? goals.filter((g) => g.valueId === event.valueId) : goals,
+    values,
+    event?.goalId,
+  );
 
   return (
     <Modal state={state}>
@@ -181,7 +187,7 @@ export function EventEditor({
                         }
                         options={[
                           { value: NONE, label: "None" },
-                          ...values.map((v) => ({ value: v.id, label: v.name })),
+                          ...buildValueOptions(values, event.valueId ?? undefined),
                         ]}
                       />
                     </SelectField>

@@ -1,8 +1,10 @@
 import { Button } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
+import { getOfferedGoals, getOfferedHabits } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import { AddButton, DatePicker, Label, NONE, Select, TimeRange } from "@/core/ui";
 import { buildTaskPatch, type CaptureDraft, getGoalsForValue } from "@/features/today/today-logic";
+import { buildValueOptions } from "@/features/values/selectors";
 import type { Task } from "../model";
 
 const DEFAULT_DURATION_MIN = 30;
@@ -45,7 +47,8 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
     setDraft((d) => ({ ...d, date }));
   }, [date]);
 
-  const valueGoals = getGoalsForValue(goals, draft.valueId);
+  const valueGoals = getOfferedGoals(getGoalsForValue(goals, draft.valueId), values);
+  const habitOptions = getOfferedHabits(habits, values);
   const canCommit = draft.title.trim().length > 0 && !busy;
 
   function reset() {
@@ -128,10 +131,7 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
             value={draft.valueId ?? NONE}
             onValueChange={(v) => chooseValue(v === NONE ? null : v)}
             placeholder="None"
-            options={[
-              { value: NONE, label: "None" },
-              ...values.map((v) => ({ value: v.id, label: v.name })),
-            ]}
+            options={[{ value: NONE, label: "None" }, ...buildValueOptions(values)]}
           />
         </Picker>
         <Picker label="Goal">
@@ -154,7 +154,7 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
             placeholder="None"
             options={[
               { value: NONE, label: "None" },
-              ...habits.map((h) => ({ value: h.id, label: h.name })),
+              ...habitOptions.map((h) => ({ value: h.id, label: h.name })),
             ]}
           />
         </Picker>

@@ -10,8 +10,10 @@ import {
 } from "date-fns";
 import { useMemo, useState } from "react";
 import { getAlignment } from "@/core/lib/align";
+import { getOfferedGoals } from "@/core/lib/live-entities";
 import { useStore } from "@/core/store";
 import { cx, Icon, Label, NONE, Select } from "@/core/ui";
+import { buildValueOptions } from "@/features/values/selectors";
 import type { Task } from "../model";
 
 type DateRange = "all" | "today" | "week" | "month";
@@ -138,7 +140,7 @@ export function TaskFilterBar({
             onValueChange={(v) => set({ valueId: v === NONE ? null : v })}
             options={[
               { value: NONE, label: "Any value" },
-              ...values.map((v) => ({ value: v.id, label: v.name, hue: v.hue })),
+              ...buildValueOptions(values, filters.valueId ?? undefined),
             ]}
           />
         </div>
@@ -149,7 +151,10 @@ export function TaskFilterBar({
             onValueChange={(v) => set({ goalId: v === NONE ? null : v })}
             options={[
               { value: NONE, label: "Any goal" },
-              ...goals.map((g) => ({ value: g.id, label: g.name })),
+              ...getOfferedGoals(goals, values, filters.goalId).map((g) => ({
+                value: g.id,
+                label: g.name,
+              })),
             ]}
           />
         </div>
