@@ -231,7 +231,7 @@ export function planUpdateRecord(
   assertUnprotected(collection, patch.fields);
   if (collection === "tasks") return planUpdateTask(dataset, id, patch, clock);
   if (collection === "habits") return planUpdateHabit(dataset, id, patch, clock);
-  if (collection === "goals") return planUpdateGoal(dataset, id, patch);
+  if (collection === "goals") return planUpdateGoal(dataset, id, patch, clock);
   if (collection === "values") return planUpdateValue(dataset, id, patch, clock);
   if (collection === "journal") return planUpdateJournal(dataset, id, patch, clock);
   if (collection === "reviews") return planUpdateReview(dataset, id, patch);

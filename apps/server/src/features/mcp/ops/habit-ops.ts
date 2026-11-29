@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   applyHabitTransition,
+  applyTaskPatch,
   applyTaskStatus,
   buildHabit,
   buildTask,
@@ -13,6 +14,7 @@ import {
   isActiveOn,
   isHabitActive,
   isValidISODate,
+  planInstanceEdits,
   planUpcoming,
   shiftISO,
   type TaskCreate,
@@ -227,16 +229,49 @@ export function planUpdateHabit(
   const rebuildsRunway =
     !isDeepStrictEqual(next.schedule, habit.schedule) ||
     (next.time ?? null) !== (habit.time ?? null);
-  const tasks = getLoaded(dataset, "tasks").rows;
+  const tasks = getLoaded(dataset, "tasks");
+  const dropTaskIds = rebuildsRunway
+    ? findFutureUndoneInstanceIds(tasks.rows, id, clock.today)
+    : [];
   const runway = planRunwayOperations(
     dataset,
-    {
-      dropTaskIds: rebuildsRunway ? findFutureUndoneInstanceIds(tasks, id, clock.today) : [],
-      regenerateFor: rebuildsRunway ? [next] : [],
-    },
+    { dropTaskIds, regenerateFor: rebuildsRunway ? [next] : [] },
     clock,
   );
-  return toHabitOutcome(dataset, { habit: next, isNew: false }, runway, patch.ignoredKeys);
+  const edits = planInstanceUpdates(tasks, { before: habit, after: next, dropTaskIds }, clock);
+  const outcome = toHabitOutcome(dataset, { habit: next, isNew: false }, runway, patch.ignoredKeys);
+  return {
+    ...outcome,
+    changeSet: {
+      ...outcome.changeSet,
+      operations: [...outcome.changeSet.operations, ...edits.operations],
+    },
+    result: { ...outcome.result, updatedTaskIds: edits.updatedTaskIds },
+  };
+}
+
+/** The app's `syncInstances`: an edited habit's surviving open instances take its new fields. */
+function planInstanceUpdates(
+  tasks: LoadedCollection<"tasks">,
+  change: { before: HabitShape; after: HabitShape; dropTaskIds: string[] },
+  clock: McpClock,
+) {
+  const dropped = new Set(change.dropTaskIds);
+  const kept = tasks.rows.filter((task) => !dropped.has(task.id));
+  const patchById = new Map(
+    planInstanceEdits(kept, change.before, change.after, clock.today).map((edit) => [
+      edit.id,
+      edit.patch,
+    ]),
+  );
+  const updated = kept.flatMap((task) => {
+    const taskPatch = patchById.get(task.id);
+    return taskPatch ? [applyTaskPatch(task, taskPatch)] : [];
+  });
+  return {
+    operations: updated.map((task) => buildUpdate("tasks", tasks, task)),
+    updatedTaskIds: updated.map((task) => task.id),
+  };
 }
 
 const isStrippingState = (state: HabitState) => state === "pause" || state === "archive";
