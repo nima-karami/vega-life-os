@@ -6,7 +6,8 @@ import { cx } from "./cx";
 
 export interface LineageProps {
   lineage: TaskLineage;
-  variant?: "card" | "inline";
+  /** `line` stays on one row: the goal truncates and the habit chip is left to the owner */
+  variant?: "card" | "inline" | "line";
   className?: string;
 }
 
@@ -18,8 +19,9 @@ export function Lineage({ lineage, variant = "inline", className }: LineageProps
   return (
     <span
       className={cx(
-        "inline-flex flex-wrap items-center gap-x-1 font-sans text-xs",
-        variant === "card" ? "leading-tight" : "leading-normal",
+        "items-center gap-x-1 font-sans text-xs",
+        variant === "line" ? "flex min-w-0 flex-nowrap" : "inline-flex flex-wrap",
+        variant === "inline" ? "leading-normal" : "leading-tight",
         className,
       )}
       title={buildAriaLabel(lineage)}
@@ -29,7 +31,9 @@ export function Lineage({ lineage, variant = "inline", className }: LineageProps
       ) : (
         <>
           {value && (
-            <span style={{ color: getValueColor(value), fontWeight: 500 }}>{value.name}</span>
+            <span className="shrink-0" style={{ color: getValueColor(value), fontWeight: 500 }}>
+              {value.name}
+            </span>
           )}
           {goal && (
             <>
@@ -37,12 +41,15 @@ export function Lineage({ lineage, variant = "inline", className }: LineageProps
               <span aria-hidden="true" className="shrink-0" style={{ color: "var(--color-muted)" }}>
                 →
               </span>
-              <span className="min-w-0 break-words" style={{ color: "var(--color-muted)" }}>
+              <span
+                className={variant === "line" ? "min-w-0 truncate" : "min-w-0 break-words"}
+                style={{ color: "var(--color-muted)" }}
+              >
                 {goal.name}
               </span>
             </>
           )}
-          {fromHabit && (
+          {fromHabit && variant !== "line" && (
             <span className="ml-1 inline-flex items-center rounded-full border border-border px-1.5 py-0.5 text-xs text-muted">
               Habit
             </span>

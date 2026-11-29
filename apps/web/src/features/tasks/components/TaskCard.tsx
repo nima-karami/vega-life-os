@@ -12,7 +12,6 @@ import {
   type CardDensity,
   type TaskCardMotion,
 } from "../task-card";
-import { CompactTaskBody } from "./CompactTaskBody";
 import { DoneCheck } from "./DoneCheck";
 import { TaskCardBody } from "./TaskCardBody";
 import { VoteTakeover } from "./VoteTakeover";
@@ -22,7 +21,7 @@ import "./task-card-reduced-motion.css";
 
 interface TaskCardProps {
   task: Task;
-  /** `compact` is the slim Anytime row on Today */
+  /** `compact` is an Anytime row on Today */
   density?: CardDensity;
   /** the done moment's state on Today; absent everywhere else, so the card renders at rest */
   motion?: TaskCardMotion;
@@ -35,20 +34,13 @@ interface TaskCardProps {
   onUnschedule?: (t: Task) => void;
 }
 
-const CARD_CLASS = {
-  card: "items-start gap-3 rounded-[16px] py-[13px] pe-[13px] ps-[19px]",
-  compact: "min-h-[46px] items-center gap-3 rounded-[14px] py-px pe-[14px] ps-[14px]",
-} as const;
-
-const MENU_TRIGGER_CLASS = {
-  card: "-mt-1 -mb-1.5 -ms-1.5 -me-1.5 sm:mt-0.5 sm:mb-0 sm:ms-0 sm:me-0 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100",
-  compact:
-    "-my-px -me-3 sm:my-0 sm:-me-1.5 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100",
-} as const;
+const MENU_TRIGGER_CLASS =
+  "-my-px -me-1.5 sm:my-0 sm:-me-1 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100";
 
 /**
- * TaskCard is the Today-view card: a value-coloured stripe, the done check, the title,
- * the lineage row and the optional time; `compact` is the slim Anytime row. A valued
+ * TaskCard is the Today-view card, one height for every task: a value-coloured stripe, the
+ * done check, the title over what it serves, the time and the menu. `compact` marks an
+ * Anytime row, which only shortens the done moment. A valued
  * complete floods the card with the value's colour and shows the vote; the
  * `task-card-*.css` files own every beat.
  */
@@ -68,7 +60,6 @@ export function TaskCard({
   const habit = useStore((s) =>
     task.habitId == null ? undefined : s.habits.find((h) => h.id === task.habitId),
   );
-  const plan = habit?.plan ?? "";
   const value = lineage?.value;
   const hue = value ? getValueColor(value) : null;
   const travel = motion?.travel ?? null;
@@ -97,33 +88,28 @@ export function TaskCard({
       data-travel={travel ?? undefined}
     >
       <Card
-        className={`task-card group relative flex flex-row bg-surface ${CARD_CLASS[density]}`}
+        className="task-card group relative flex h-16 flex-row items-center gap-3 rounded-[16px] bg-surface pe-2 ps-[19px]"
         style={{ "--hue": hue ?? "var(--accent)", "--stripe": hue ?? "var(--color-line)" }}
         data-density={density}
         {...buildCardStateAttributes(task.status, motion, value !== undefined)}
       >
         {value && <VoteTakeover message={buildVoteMessage(value, motion?.isRepeatVote)} />}
-        <DoneCheck task={task} density={density} onToggle={onToggleDone} />
+        <DoneCheck task={task} onToggle={onToggleDone} />
 
-        {density === "compact" ? (
-          <CompactTaskBody
-            task={task}
-            icon={habit?.icon ?? "repeat"}
-            plan={plan}
-            value={value}
-            hue={hue}
-            onOpen={onOpen}
-          />
-        ) : (
-          <TaskCardBody task={task} lineage={lineage} plan={plan} onOpen={onOpen} />
-        )}
+        <TaskCardBody
+          task={task}
+          lineage={lineage}
+          icon={habit?.icon ?? null}
+          timeLabel={task.time ?? (density === "compact" ? "Anytime" : null)}
+          onOpen={onOpen}
+        />
 
         <span className="task-card__menu flex shrink-0">
           <Menu
             isIconOnly
             touchTarget
             triggerLabel={`Actions for ${task.title}`}
-            triggerClassName={MENU_TRIGGER_CLASS[density]}
+            triggerClassName={MENU_TRIGGER_CLASS}
             triggerContent={<Icon name="dots" size={16} />}
             items={menuItems}
           />
