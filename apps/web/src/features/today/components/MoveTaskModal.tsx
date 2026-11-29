@@ -2,28 +2,25 @@ import { Button } from "@heroui/react";
 import { shiftISO } from "@vega/shared";
 import { DatePicker } from "@/core/ui";
 import { PickerModal } from "@/features/calendar/components/PickerModal";
-import type { Habit } from "@/features/habits/model";
 import type { Task } from "@/features/tasks/model";
-import { getForwardMoveWindow } from "../earlier-days";
+import { isInWindow, type MoveWindow } from "../earlier-days";
 
 /** "Move to…": send a task to another day without opening the full editor. */
 export function MoveTaskModal({
   task,
-  habits,
+  moveWindow,
   today,
   onPick,
   onClose,
 }: {
   task: Task | null;
-  habits: Habit[];
+  moveWindow: MoveWindow;
   today: string;
   onPick: (task: Task, date: string) => void;
   onClose: () => void;
 }) {
-  const moveWindow = task ? getForwardMoveWindow(task, habits, today) : { min: today, max: null };
   const tomorrow = shiftISO(today, 1);
-  const canPickTomorrow =
-    task?.date !== tomorrow && (moveWindow.max === null || tomorrow <= moveWindow.max);
+  const canPickTomorrow = task?.date !== tomorrow && isInWindow(moveWindow, tomorrow);
 
   return (
     <PickerModal

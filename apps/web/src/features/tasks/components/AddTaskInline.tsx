@@ -66,7 +66,7 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
     titleRef.current?.focus();
   }
 
-  // Picking a habit inherits its value + goal and locks kind to habit.
+  // Picking a habit inherits its value + goal, locks kind to habit, and needs a day.
   function chooseHabit(habitId: string | null) {
     if (habitId == null) {
       setDraft((d) => ({ ...d, habitId: null }));
@@ -76,6 +76,7 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
     setDraft((d) => ({
       ...d,
       habitId,
+      date: d.date ?? date,
       valueId: h?.valueId ?? d.valueId,
       goalId: h?.goalId ?? d.goalId,
     }));
@@ -164,6 +165,7 @@ export function AddTaskInline({ date, onAdded }: { date: string; onAdded?: (task
           label="Date"
           value={draft.date}
           clearLabel="No date"
+          showClear={draft.habitId === null}
           onChange={(nextDate) =>
             setDraft((d) => ({ ...d, date: nextDate, time: nextDate === null ? null : d.time }))
           }

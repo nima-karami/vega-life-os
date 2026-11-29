@@ -118,7 +118,65 @@ test.describe("task timing on Today", () => {
     await page.getByRole("button", { name: "Previous month" }).click();
     await expect(page.getByRole("button", { name: "15", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Next month" }).click();
-    await expect(page.getByRole("button", { name: "Today", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+
+    await expect(taskCard(remaining(page), title)).toHaveCount(1);
+    await expect.poll(async () => (await storedTask(page, title))?.date).toBe(isoDaysFromToday(0));
+  });
+
+  test("all earlier tasks move to today at once and undo sends them back", async ({ page }) => {
+    const titles = ["E2E first leftover", "E2E second leftover"];
+    await page.getByRole("button", { name: "Previous day" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Yesterday" })).toBeVisible();
+    for (const title of titles) await captureTask(page, title);
+    await page.getByRole("button", { name: "Jump to today" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+
+    await earlierToggle(page).click();
+    await page.getByRole("button", { name: "All to today" }).click();
+    for (const title of titles) await expect(taskCard(remaining(page), title)).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Undo" }).click();
+    for (const title of titles) {
+      await expect(taskCard(remaining(page), title)).toHaveCount(0);
+      await expect
+        .poll(async () => (await storedTask(page, title))?.date)
+        .toBe(isoDaysFromToday(-1));
+    }
+  });
+
+  test("undo leaves a task alone once it has been ticked done", async ({ page }) => {
+    const title = "E2E ticked-first errand";
+    await captureUndatedTask(page, title);
+    await unscheduledToggle(page).click();
+    await page.getByRole("button", { name: `Schedule ${title} for today` }).click();
+    await expect(taskCard(remaining(page), title)).toHaveCount(1);
+    await expect.poll(async () => (await storedTask(page, title))?.status).toBe("todo");
+
+    await page.getByRole("button", { name: `Mark ${title} done` }).click();
+    await expect.poll(async () => (await storedTask(page, title))?.status).toBe("done");
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    await expect
+      .poll(async () => await storedTask(page, title))
+      .toMatchObject({ date: isoDaysFromToday(0), status: "done" });
+  });
+
+  test("a task added for another day offers a way to view that day", async ({ page }) => {
+    const title = "E2E capture for today";
+    await page.getByRole("button", { name: "Next day" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Tomorrow" })).toBeVisible();
+    const form = await openCapture(page, title);
+    await form.getByText("Date", { exact: true }).locator("..").getByRole("button").click();
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await form.getByRole("button", { name: "Add task" }).click();
+
+    const toast = page.getByRole("status").filter({ hasText: "Added to today" });
+    await toast.getByRole("button", { name: "View" }).click();
+
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    await expect(taskCard(remaining(page), title)).toHaveCount(1);
+    await expect(toast).toHaveCount(0);
   });
 
   test("a task added with no date sits under Unscheduled until it is scheduled", async ({

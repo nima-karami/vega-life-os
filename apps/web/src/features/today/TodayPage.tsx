@@ -1,4 +1,10 @@
-import { computeDayCounts, getZonedWallClock, partitionToday, todayISO } from "@vega/shared";
+import {
+  computeDayCounts,
+  getGeneratingHabits,
+  getZonedWallClock,
+  partitionToday,
+  todayISO,
+} from "@vega/shared";
 import { startOfHour } from "date-fns";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -28,7 +34,7 @@ import { LazyReflectionDialog } from "./components/LazyReflectionDialog";
 import { MoveTaskModal } from "./components/MoveTaskModal";
 import { RemainingTasks } from "./components/RemainingTasks";
 import { TodayHeader } from "./components/TodayHeader";
-import { getForwardMoveWindow, hasOtherDay, listEarlierTasks } from "./earlier-days";
+import { getForwardMoveWindow, hasOtherDay, isInWindow, listEarlierTasks } from "./earlier-days";
 import {
   describeDestination,
   describeEmptyDay,
@@ -81,9 +87,11 @@ export function TodayPage() {
 
   const habits = useStore((s) => s.habits);
   const pushToast = useStore((s) => s.pushToast);
+  const dismissToast = useStore((s) => s.dismissToast);
+  const values = useStore((s) => s.values);
   const earlierTasks = useMemo(
-    () => (isToday ? listEarlierTasks(tasks, habits, today) : []),
-    [isToday, tasks, habits, today],
+    () => (isToday ? listEarlierTasks(tasks, getGeneratingHabits(habits, values), today) : []),
+    [isToday, tasks, habits, values, today],
   );
   const unscheduledTasks = useMemo(
     () => (isToday ? getUnscheduledTasks(tasks) : []),
@@ -91,7 +99,14 @@ export function TodayPage() {
   );
   const [isUnscheduledOpen, setIsUnscheduledOpen] = useState(false);
   const [moving, setMoving] = useState<Task | null>(null);
-  const canMove = (task: Task) => hasOtherDay(getForwardMoveWindow(task, habits, today), task.date);
+  const getMoveWindow = (task: Task) => getForwardMoveWindow(task, habits, tasks, today);
+  const canMove = (task: Task) => hasOtherDay(getMoveWindow(task), task.date);
+  const fitsToday = (task: Task) => isInWindow(getMoveWindow(task), today);
+
+  function handleScheduleToday(task: Task) {
+    if (fitsToday(task)) handleMoveTasks([task], today);
+    else pushToast("Today already has this habit");
+  }
 
   function handleAdded(task: Task) {
     setAnnounce(`Added ${task.title}`);
@@ -99,7 +114,15 @@ export function TodayPage() {
     const destination = task.date;
     pushToast(
       `Added to ${describeDestination(destination, today)}`,
-      destination === null ? undefined : { label: "View", onClick: () => setViewDate(destination) },
+      destination === null
+        ? undefined
+        : {
+            label: "View",
+            onClick: () => {
+              dismissToast();
+              setViewDate(destination);
+            },
+          },
     );
   }
 
@@ -147,6 +170,7 @@ export function TodayPage() {
   // Keep the open editors in sync with the store (handles remote edits / deletes).
   const calendarEvents = useStore((s) => s.calendarEvents);
   const editingTask = findLiveCopy(tasks, editing?.id);
+  const movingTask = findLiveCopy(tasks, moving?.id);
   const liveEvent = findLiveCopy(calendarEvents, editingEvent?.id);
 
   return (
@@ -189,10 +213,10 @@ export function TodayPage() {
         <section aria-label="Remaining" className="flex flex-col gap-3">
           <EarlierDays
             tasks={earlierTasks}
-            habits={habits}
             today={today}
+            getMoveWindow={getMoveWindow}
             onMove={(task, date) => handleMoveTasks([task], date)}
-            onMoveAll={() => handleMoveTasks(earlierTasks, today)}
+            onMoveAll={() => handleMoveTasks(earlierTasks.filter(fitsToday), today)}
             onLetGo={handleLetGo}
           />
           {allDone ? (
@@ -229,7 +253,7 @@ export function TodayPage() {
               backlog={unscheduledTasks}
               onToggle={() => setIsUnscheduledOpen((wasOpen) => !wasOpen)}
               onOpenTask={setEditing}
-              onScheduleTask={(task) => handleMoveTasks([task], today)}
+              onScheduleTask={handleScheduleToday}
             />
           )}
         </section>
@@ -260,8 +284,8 @@ export function TodayPage() {
       {pendingUndo && <UndoBar message={pendingUndo.message} onUndo={undoLast} />}
 
       <MoveTaskModal
-        task={findLiveCopy(tasks, moving?.id)}
-        habits={habits}
+        task={movingTask}
+        moveWindow={movingTask ? getMoveWindow(movingTask) : { min: today, max: null }}
         today={today}
         onPick={(task, date) => {
           handleMoveTasks([task], date);

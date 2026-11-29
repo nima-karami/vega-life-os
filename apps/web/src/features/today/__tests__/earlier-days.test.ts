@@ -5,6 +5,7 @@ import {
   getForwardMoveWindow,
   getHabitMoveWindow,
   hasOtherDay,
+  isInWindow,
   listEarlierTasks,
 } from "../earlier-days";
 
@@ -110,32 +111,78 @@ describe("listEarlierTasks", () => {
   });
 });
 
+describe("listEarlierTasks after a schedule change", () => {
+  it("keeps only the newest missed turn of a habit that used to run daily", () => {
+    const nowMonthly = monthly("daily", 1);
+    const tasks = ["2026-11-20", "2026-11-26", "2026-11-27"].map((d) => habitTask("daily", d));
+    expect(idsOf(listEarlierTasks(tasks, [nowMonthly], TODAY))).toEqual(["daily@2026-11-27"]);
+  });
+
+  it("owes nothing for a habit whose schedule has no days", () => {
+    const never = weekly("never", [0, 0, 0, 0, 0, 0, 0]);
+    expect(listEarlierTasks([habitTask("never", "2026-11-25")], [never], TODAY)).toEqual([]);
+  });
+});
+
 describe("getHabitMoveWindow", () => {
   it("is open for a one-off task", () => {
-    expect(getHabitMoveWindow(task({}), HABITS)).toEqual({ min: null, max: null });
+    expect(getHabitMoveWindow(task({}), HABITS, [])).toEqual({ min: null, max: null });
   });
 
   it("pins a daily habit task to its own day", () => {
-    const window = getHabitMoveWindow(habitTask("daily", "2026-11-27"), HABITS);
+    const window = getHabitMoveWindow(habitTask("daily", "2026-11-27"), HABITS, []);
     expect(window).toEqual({ min: "2026-11-27", max: "2026-11-27" });
   });
 
   it("spans the days between a weekly habit's neighbouring turns", () => {
-    const window = getHabitMoveWindow(habitTask("mwf", "2026-11-27"), HABITS);
+    const window = getHabitMoveWindow(habitTask("mwf", "2026-11-27"), HABITS, []);
     expect(window).toEqual({ min: "2026-11-26", max: "2026-11-29" });
   });
 
   it("follows the turn, not the day the task was moved to", () => {
     const moved = habitTask("transfer", "2026-11-25", { date: "2026-11-28" });
-    expect(getHabitMoveWindow(moved, HABITS)).toEqual({ min: "2026-10-26", max: "2026-12-24" });
+    expect(getHabitMoveWindow(moved, HABITS, [])).toEqual({ min: "2026-10-26", max: "2026-12-24" });
+  });
+});
+
+describe("getHabitMoveWindow around the habit's other tasks", () => {
+  const MONDAYS = weekly("mon", [1, 0, 0, 0, 0, 0, 0]);
+  const missed = habitTask("mon", "2026-11-23");
+  const upcoming = habitTask("mon", "2026-11-30");
+
+  it("stops the next turn's task landing on or before a carried one", () => {
+    const carried = { ...missed, date: TODAY };
+    const window = getForwardMoveWindow(upcoming, [MONDAYS], [carried, upcoming], TODAY);
+    expect(window).toEqual({ min: "2026-11-29", max: "2026-12-06" });
+  });
+
+  it("leaves a missed task no day once the next turn's task was pulled to today", () => {
+    const pulled = { ...upcoming, date: TODAY };
+    const window = getForwardMoveWindow(missed, [MONDAYS], [missed, pulled], TODAY);
+    expect(isInWindow(window, TODAY)).toBe(false);
+    expect(hasOtherDay(window, missed.date)).toBe(false);
+  });
+
+  it("ignores other habits and the task itself", () => {
+    const other = habitTask("mwf", "2026-11-27");
+    const window = getHabitMoveWindow(missed, [MONDAYS, MON_WED_FRI], [missed, other]);
+    expect(window).toEqual({ min: "2026-11-17", max: "2026-11-29" });
+  });
+});
+
+describe("isInWindow", () => {
+  it("checks both ends and treats null as open", () => {
+    expect(isInWindow({ min: "2026-12-01", max: "2026-12-13" }, "2026-11-29")).toBe(false);
+    expect(isInWindow({ min: "2026-12-01", max: null }, "2026-12-01")).toBe(true);
+    expect(isInWindow({ min: null, max: "2026-12-13" }, "2026-12-14")).toBe(false);
   });
 });
 
 describe("getForwardMoveWindow", () => {
   it("never opens before today", () => {
-    const window = getForwardMoveWindow(habitTask("transfer", "2026-11-25"), HABITS, TODAY);
+    const window = getForwardMoveWindow(habitTask("transfer", "2026-11-25"), HABITS, [], TODAY);
     expect(window).toEqual({ min: TODAY, max: "2026-12-24" });
-    expect(getForwardMoveWindow(task({}), HABITS, TODAY)).toEqual({ min: TODAY, max: null });
+    expect(getForwardMoveWindow(task({}), HABITS, [], TODAY)).toEqual({ min: TODAY, max: null });
   });
 });
 

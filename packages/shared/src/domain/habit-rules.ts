@@ -3,18 +3,18 @@ import type { HabitShape } from "./build-habit";
 import { localDayOf, todayISO } from "./date";
 import { habitLifecycle } from "./habit-lifecycle";
 import { closeOpenPause } from "./paused-spans";
-/** future, undone, non-detached habit instances — the set a schedule change or
- *  archive rebuilds/strips. Past and user-customized instances are left alone. */
+/** undone, non-detached habit instances whose turn is today or later — the set a schedule
+ *  change or archive rebuilds/strips. Past turns stay, even when carried onto a later day. */
 export function findFutureUndoneInstanceIds(
   tasks: Task[],
   habitId: string,
   today = todayISO(),
 ): string[] {
   return tasks
-    .filter(
-      (t) =>
-        t.habitId === habitId && t.date && t.date >= today && t.status === "todo" && !t.detached,
-    )
+    .filter((t) => {
+      const turn = t.slotDate ?? t.date;
+      return t.habitId === habitId && turn && turn >= today && t.status === "todo" && !t.detached;
+    })
     .map((t) => t.id);
 }
 

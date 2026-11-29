@@ -1,9 +1,8 @@
 import { Button, Card } from "@heroui/react";
 import { useState } from "react";
 import { CalendarPopover, Icon } from "@/core/ui";
-import type { Habit } from "@/features/habits/model";
 import type { Task } from "@/features/tasks/model";
-import { getForwardMoveWindow } from "../earlier-days";
+import { isInWindow, type MoveWindow } from "../earlier-days";
 import { describeOriginalDay } from "../today-logic";
 
 const ROW_BUTTON_CLASS = "min-h-11 sm:min-h-8";
@@ -16,15 +15,15 @@ const PICK_TRIGGER_CLASS =
  */
 export function EarlierDays({
   tasks,
-  habits,
   today,
+  getMoveWindow,
   onMove,
   onMoveAll,
   onLetGo,
 }: {
   tasks: Task[];
-  habits: Habit[];
   today: string;
+  getMoveWindow: (task: Task) => MoveWindow;
   onMove: (task: Task, date: string) => void;
   onMoveAll: () => void;
   onLetGo: (task: Task) => void;
@@ -48,7 +47,12 @@ export function EarlierDays({
           </span>
         </button>
         {isOpen && tasks.length > 1 && (
-          <Button size="sm" variant="ghost" className="me-3 shrink-0" onPress={onMoveAll}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className={`me-3 shrink-0 ${ROW_BUTTON_CLASS}`}
+            onPress={onMoveAll}
+          >
             All to today
           </Button>
         )}
@@ -56,7 +60,7 @@ export function EarlierDays({
       {isOpen && (
         <ul id="earlier-days" className="flex flex-col gap-3 border-t border-border p-4">
           {tasks.map((task) => {
-            const moveWindow = getForwardMoveWindow(task, habits, today);
+            const moveWindow = getMoveWindow(task);
             return (
               <li
                 key={task.id}
@@ -72,6 +76,7 @@ export function EarlierDays({
                     variant="secondary"
                     className={ROW_BUTTON_CLASS}
                     aria-label={`Move ${task.title} to today`}
+                    isDisabled={!isInWindow(moveWindow, today)}
                     onPress={() => onMove(task, today)}
                   >
                     Today
