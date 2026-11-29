@@ -18,6 +18,48 @@ export function findFutureUndoneInstanceIds(
     .map((t) => t.id);
 }
 
+/** What an instance copies from its habit, as [habit field, task field]. */
+const INHERITED_FIELDS = [
+  ["name", "title"],
+  ["durationMin", "durationMin"],
+  ["valueId", "valueId"],
+  ["goalId", "goalId"],
+] as const;
+
+type InheritedShape = Pick<HabitShape, "id" | "name" | "durationMin" | "valueId" | "goalId">;
+
+const isOpenInstance = (task: Task, habitId: string, today: string) =>
+  task.habitId === habitId &&
+  task.status === "todo" &&
+  !task.detached &&
+  [task.date, task.slotDate].some((day) => day != null && day >= today);
+
+/**
+ * The edits a habit change owes its undone instances from today on, so a renamed or
+ * resized habit does not leave tasks behind. A field the user changed on one task, so it
+ * no longer matches the habit's old value, stays as they set it.
+ */
+export function planInstanceEdits(
+  tasks: Task[],
+  before: InheritedShape,
+  after: InheritedShape,
+  today = todayISO(),
+): { id: string; patch: Partial<Task> }[] {
+  const changed = INHERITED_FIELDS.filter(([field]) => before[field] !== after[field]);
+  if (changed.length === 0) return [];
+  return tasks
+    .filter((task) => isOpenInstance(task, after.id, today))
+    .map((task) => ({
+      id: task.id,
+      patch: Object.fromEntries(
+        changed
+          .filter(([field, taskField]) => task[taskField] === before[field])
+          .map(([field, taskField]) => [taskField, after[field]]),
+      ) as Partial<Task>,
+    }))
+    .filter((edit) => Object.keys(edit.patch).length > 0);
+}
+
 export function applyHabitTransition<H extends HabitShape>(
   habit: H,
   state: "pause" | "resume" | "archive" | "unarchive",
