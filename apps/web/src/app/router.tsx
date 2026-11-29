@@ -50,6 +50,10 @@ export const router = createBrowserRouter([
           },
           { path: "calendar/callback", element: <CalendarCallbackPage /> },
           {
+            path: "connect",
+            lazy: lazyPage(() => import("@/features/agent-connect/ConnectPage"), "ConnectPage"),
+          },
+          {
             path: "journal/:date",
             lazy: lazyPage(() => import("@/features/journal/JournalPage"), "JournalPage"),
           },

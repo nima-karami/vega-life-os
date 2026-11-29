@@ -35,3 +35,7 @@ linked section of `CLAUDE.md` or the ADR. Item 1 keeps its number because older 
     scoped read or read+write per token; bulk import and wipe stay app-only. Domain rules
     live once, in `packages/shared/src/domain`, for both the web store and the server
     ([ADR 0006](adr/2026-11-20-0006-mcp-server.md)).
+15. **claude.ai and ChatGPT connect through OAuth** (2026-11-29). The server is its own
+    authorization server; only those two apps may connect; scopes are read or read+write,
+    chosen on the consent page; personal access tokens keep working
+    ([ADR 0007](adr/2026-11-29-0007-mcp-oauth.md)).

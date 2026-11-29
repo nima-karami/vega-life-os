@@ -6,6 +6,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { type AppDeps, buildApp, type OidcVerifier } from "../app";
 import { assertDbMatchesEnv, type ServerConfig } from "../core/config";
 import { initAdmin } from "../core/firebase-admin";
+import { combineAccessTokenResolvers } from "../features/access-tokens/grant";
 import { createAccessTokenResolver } from "../features/access-tokens/token-store";
 import type { ReconcileDeps } from "../features/calendar/reconcile";
 import { createReconcileScheduler } from "../features/calendar/schedule-reconcile";
@@ -13,6 +14,12 @@ import { refreshAccessToken } from "../features/calendar/token-store";
 import type { ToolRegistrar } from "../features/mcp/mcp-context";
 import { registerReadTools } from "../features/mcp/read-tools";
 import { registerWriteTools } from "../features/mcp/write-tools";
+import { buildAuthorizationServer } from "../features/oauth/authorization-server";
+import {
+  type ClientDocumentFetcher,
+  createClientMetadataLoader,
+} from "../features/oauth/client-metadata";
+import { createOauthTokenResolver } from "../features/oauth/connection-store";
 import {
   type CalendarContext,
   createAdminVerifier,
@@ -27,6 +34,13 @@ export type AppClient = ReturnType<typeof createTRPCClient<AppRouter>>;
 
 const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 const OIDC_TOKEN = "scheduler-oidc";
+/** Deliberately not the listening address: the issuer is configuration, never the Host header. */
+const TEST_PUBLIC_BASE_URL = "https://api.vega.example";
+const TEST_WEB_APP_URL = "https://app.vega.example";
+
+const refuseClientDocument: ClientDocumentFetcher = async () => {
+  throw new Error("no client metadata stub for this test");
+};
 
 export type TestServer = {
   url: string;
@@ -51,6 +65,7 @@ export type BootOptions = {
   webhookUrl?: string;
   now?: () => string;
   configOverride?: Partial<Pick<ServerConfig, "nodeEnv" | "dbName">>;
+  fetchClientDocument?: ClientDocumentFetcher;
   /** Swap in a wrapped Firestore to drive a write failure the emulator will not produce on its own. */
   firestore?: Firestore;
 };
@@ -62,6 +77,8 @@ export async function bootTestServer(options: BootOptions = {}): Promise<TestSer
   const base = resolveEmulatorConfig();
   const config: ServerConfig = {
     ...base,
+    publicBaseUrl: TEST_PUBLIC_BASE_URL,
+    webAppUrl: TEST_WEB_APP_URL,
     ...options.configOverride,
     oauth: {
       ...base.oauth,
@@ -92,6 +109,8 @@ export async function bootTestServer(options: BootOptions = {}): Promise<TestSer
     scheduleReconcile: reconcileScheduler.schedule,
   };
   const verifyOidc: OidcVerifier = options.verifyOidc ?? (async (token) => token === OIDC_TOKEN);
+  const authorizationServer = buildAuthorizationServer(config);
+  if (authorizationServer === null) throw new Error("the test authorization server is invalid");
 
   const deps: AppDeps = {
     createContext: makeCreateContext({
@@ -106,9 +125,19 @@ export async function bootTestServer(options: BootOptions = {}): Promise<TestSer
     calendar,
     verifyOidc,
     mcp: {
-      resolveAccessToken: createAccessTokenResolver(firestore),
+      resolveAccessToken: combineAccessTokenResolvers([
+        createAccessTokenResolver(firestore),
+        createOauthTokenResolver(firestore, authorizationServer.resource),
+      ]),
       registrars: options.mcpRegistrars ?? [registerReadTools, registerWriteTools],
       now: () => Date.parse(now()),
+    },
+    oauth: {
+      server: authorizationServer,
+      loadClientMetadata: createClientMetadataLoader(
+        options.fetchClientDocument ?? refuseClientDocument,
+      ),
+      now: Date.now,
     },
   };
   const app = buildApp(deps);

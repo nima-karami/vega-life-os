@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { buildApp } from "./app";
 import { assertDbMatchesEnv, loadServerConfig } from "./core/config";
 import { initAdmin } from "./core/firebase-admin";
+import { combineAccessTokenResolvers } from "./features/access-tokens/grant";
 import { createAccessTokenResolver } from "./features/access-tokens/token-store";
 import { createGoogleClient } from "./features/calendar/google-client";
 import { createOauthGateway } from "./features/calendar/oauth";
@@ -11,6 +12,10 @@ import { createReconcileScheduler } from "./features/calendar/schedule-reconcile
 import { refreshAccessToken } from "./features/calendar/token-store";
 import { registerReadTools } from "./features/mcp/read-tools";
 import { registerWriteTools } from "./features/mcp/write-tools";
+import { buildAuthorizationServer } from "./features/oauth/authorization-server";
+import { fetchClientDocument } from "./features/oauth/client-document-fetch";
+import { createClientMetadataLoader } from "./features/oauth/client-metadata";
+import { createOauthTokenResolver } from "./features/oauth/connection-store";
 import { type CalendarContext, createAdminVerifier, makeCreateContext } from "./trpc/context";
 
 const config = loadServerConfig();
@@ -18,7 +23,11 @@ assertDbMatchesEnv(config);
 
 const { firestore, auth } = initAdmin(config);
 
-const publicBaseUrl = process.env.PUBLIC_BASE_URL ?? "";
+const { publicBaseUrl } = config;
+const authorizationServer = buildAuthorizationServer(config);
+if (authorizationServer === null) {
+  console.warn("oauth is off: PUBLIC_BASE_URL and WEB_APP_URL must each be a bare https origin");
+}
 const gateway = createOauthGateway(config.oauth);
 const tokenDeps = { firestore, gateway, config };
 
@@ -48,8 +57,18 @@ const app = buildApp({
   firestore,
   calendar,
   mcp: {
-    resolveAccessToken: createAccessTokenResolver(firestore),
+    resolveAccessToken: combineAccessTokenResolvers([
+      createAccessTokenResolver(firestore),
+      ...(authorizationServer
+        ? [createOauthTokenResolver(firestore, authorizationServer.resource)]
+        : []),
+    ]),
     registrars: [registerReadTools, registerWriteTools],
+  },
+  oauth: {
+    server: authorizationServer,
+    loadClientMetadata: createClientMetadataLoader(fetchClientDocument),
+    now: Date.now,
   },
   verifyOidc: createOidcVerifier(`${publicBaseUrl}/tasks/reconcile`),
 });

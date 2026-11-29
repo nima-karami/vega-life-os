@@ -15,8 +15,15 @@ export type McpHttpDeps = {
   calendar: Pick<CalendarContext, "scheduleReconcile">;
   registrars: readonly ToolRegistrar[];
   corsOrigins: readonly string[];
+  /** Set when OAuth is configured: the 401 then tells a client where sign-in starts. */
+  resourceMetadataUrl?: string;
   now?: () => number;
 };
+
+function buildChallenge(resourceMetadataUrl: string | undefined): string {
+  if (resourceMetadataUrl === undefined) return 'Bearer realm="vega"';
+  return `Bearer resource_metadata="${resourceMetadataUrl}", scope="read"`;
+}
 
 export async function handleMcpRequest(request: Request, deps: McpHttpDeps): Promise<Response> {
   if (request.method !== "POST") {
@@ -37,7 +44,7 @@ export async function handleMcpRequest(request: Request, deps: McpHttpDeps): Pro
   if (!grant) {
     return new Response(null, {
       status: 401,
-      headers: { "WWW-Authenticate": 'Bearer realm="vega"' },
+      headers: { "WWW-Authenticate": buildChallenge(deps.resourceMetadataUrl) },
     });
   }
 

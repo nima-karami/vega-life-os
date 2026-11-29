@@ -24,6 +24,7 @@ export * from "./entities/review";
 export * from "./entities/task";
 export * from "./entities/value";
 export * from "./entities/vocab";
+export * from "./oauth";
 export * from "./profile";
 export * from "./schema-hash";
 export * from "./sync";
