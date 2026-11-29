@@ -7,7 +7,10 @@ import type { DayEntry } from "@/features/journal";
 import type { Task } from "@/features/tasks/model";
 import {
   buildTaskPatch,
+  type CaptureDraft,
   describeDay,
+  describeDestination,
+  describeOriginalDay,
   getGoalsForValue,
   getTaskDensity,
   hasEventEnded,
@@ -118,48 +121,53 @@ describe("getTaskDensity()", () => {
 // ─── buildTaskPatch ──────────────────────────────────────────────────────────
 
 describe("buildTaskPatch()", () => {
-  it("trims the title and sets date=today, status=todo", () => {
-    const patch = buildTaskPatch(
-      { title: "  Call dentist  ", valueId: null, goalId: null, habitId: null },
-      TODAY,
-    );
+  const draft = (overrides: Partial<CaptureDraft> = {}): CaptureDraft => ({
+    title: "x",
+    valueId: null,
+    goalId: null,
+    habitId: null,
+    date: TODAY,
+    time: null,
+    durationMin: 30,
+    ...overrides,
+  });
+
+  it("trims the title and commits a dated task as todo", () => {
+    const patch = buildTaskPatch(draft({ title: "  Call dentist  " }));
     expect(patch.title).toBe("Call dentist");
     expect(patch.date).toBe(TODAY);
     expect(patch.status).toBe("todo");
   });
 
+  it("allows an unaligned errand: a value is not enforced", () => {
+    expect(buildTaskPatch(draft({ title: "errand" })).valueId).toBeNull();
+  });
+
   it("sets kind=oneoff when no habit", () => {
-    const patch = buildTaskPatch({ title: "x", valueId: "v1", goalId: null, habitId: null }, TODAY);
+    const patch = buildTaskPatch(draft({ valueId: "v1" }));
     expect(patch.kind).toBe("oneoff");
     expect(patch.valueId).toBe("v1");
   });
 
   it("sets kind=habit and habitId when a habit is chosen", () => {
-    const patch = buildTaskPatch({ title: "x", valueId: "v1", goalId: "g1", habitId: "h1" }, TODAY);
+    const patch = buildTaskPatch(draft({ valueId: "v1", goalId: "g1", habitId: "h1" }));
     expect(patch.kind).toBe("habit");
     expect(patch.habitId).toBe("h1");
   });
 
   it("passes through optional goalId, null when absent", () => {
-    const withGoal = buildTaskPatch(
-      { title: "x", valueId: "v1", goalId: "g1", habitId: null },
-      TODAY,
-    );
-    const without = buildTaskPatch(
-      { title: "x", valueId: "v1", goalId: null, habitId: null },
-      TODAY,
-    );
-    expect(withGoal.goalId).toBe("g1");
-    expect(without.goalId).toBeNull();
+    expect(buildTaskPatch(draft({ valueId: "v1", goalId: "g1" })).goalId).toBe("g1");
+    expect(buildTaskPatch(draft({ valueId: "v1" })).goalId).toBeNull();
   });
 
-  it("allows an unaligned errand (no value) — value not enforced", () => {
-    const patch = buildTaskPatch(
-      { title: "errand", valueId: null, goalId: null, habitId: null },
-      TODAY,
-    );
-    expect(patch.valueId).toBeNull();
-    expect(patch.title).toBe("errand");
+  it("carries the chosen day and time block", () => {
+    const patch = buildTaskPatch(draft({ date: "2026-12-03", time: "09:30", durationMin: 45 }));
+    expect(patch).toMatchObject({ date: "2026-12-03", time: "09:30", durationMin: 45 });
+  });
+
+  it("files an undated task as open, with no time", () => {
+    const patch = buildTaskPatch(draft({ date: null, time: "09:30" }));
+    expect(patch).toMatchObject({ date: null, time: null, status: "open" });
   });
 });
 
@@ -533,5 +541,24 @@ describe("shouldShowEveningCard", () => {
         shouldShowEveningCard([open], undefined, TODAY, now),
       );
     }
+  });
+});
+
+describe("describeDestination()", () => {
+  it("names today, another day, or no day", () => {
+    expect(describeDestination(TODAY, TODAY)).toBe("today");
+    expect(describeDestination("2026-12-03", TODAY)).toBe("Thu · Dec 3");
+    expect(describeDestination(null, TODAY)).toBe("Unscheduled");
+  });
+});
+
+describe("describeOriginalDay()", () => {
+  it("shows a one-off's day", () => {
+    expect(describeOriginalDay(task({ date: "2026-11-26" }))).toBe("Thu · Nov 26");
+  });
+
+  it("shows a habit task's own turn, even after it was moved", () => {
+    const moved = task({ habitId: "h1", date: "2026-11-27", slotDate: "2026-11-25" });
+    expect(describeOriginalDay(moved)).toBe("Habit · was due Wed · Nov 25");
   });
 });

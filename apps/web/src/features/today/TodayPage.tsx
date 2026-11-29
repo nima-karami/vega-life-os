@@ -5,7 +5,9 @@ import { useNavigate } from "react-router";
 import { useNowMs } from "@/core/lib/clock";
 import { useStore } from "@/core/store";
 import { UndoBar } from "@/core/ui";
+import { UnscheduledRail } from "@/features/calendar/components/UnscheduledRail";
 import { EventEditor } from "@/features/calendar/EventEditor";
+import { getUnscheduledTasks } from "@/features/calendar/grid-data";
 import type { CalendarEvent } from "@/features/calendar-sync";
 import { useDisplayZone } from "@/features/calendar-sync/useDisplayZone";
 import {
@@ -15,15 +17,25 @@ import {
 } from "@/features/journal";
 import { AddTaskInline } from "@/features/tasks/components/AddTaskInline";
 import { TaskDrawer } from "@/features/tasks/components/TaskDrawer";
+import type { Task } from "@/features/tasks/model";
 import { AllDoneMarker } from "./components/AllDoneMarker";
 import { DoneTasks } from "./components/DoneTasks";
+import { EarlierDays } from "./components/EarlierDays";
 import { EveningCard } from "./components/EveningCard";
 import { FreshStartCard } from "./components/FreshStartCard";
 import { JournalEntryButton } from "./components/JournalEntryButton";
 import { LazyReflectionDialog } from "./components/LazyReflectionDialog";
+import { MoveTaskModal } from "./components/MoveTaskModal";
 import { RemainingTasks } from "./components/RemainingTasks";
 import { TodayHeader } from "./components/TodayHeader";
-import { describeEmptyDay, findLiveCopy, isDayCleared, shouldShowEveningCard } from "./today-logic";
+import { getForwardMoveWindow, hasOtherDay, listEarlierTasks } from "./earlier-days";
+import {
+  describeDestination,
+  describeEmptyDay,
+  findLiveCopy,
+  isDayCleared,
+  shouldShowEveningCard,
+} from "./today-logic";
 import { useDayLayout } from "./useDayLayout";
 import { useFreshStart } from "./useFreshStart";
 import { useTodayTaskActions } from "./useTodayTaskActions";
@@ -54,15 +66,42 @@ export function TodayPage() {
     announce,
     setAnnounce,
     pendingUndo,
-    undoDelete,
+    undoLast,
     handleToggleDone,
     handleSkip,
     handleUnskip,
     handleReorderTasks,
     handleDelete,
+    handleMoveTasks,
+    handleUnschedule,
+    handleLetGo,
     settlingIds,
     getMotion,
-  } = useTodayTaskActions(tasks, viewDate);
+  } = useTodayTaskActions(tasks, viewDate, today);
+
+  const habits = useStore((s) => s.habits);
+  const pushToast = useStore((s) => s.pushToast);
+  const earlierTasks = useMemo(
+    () => (isToday ? listEarlierTasks(tasks, habits, today) : []),
+    [isToday, tasks, habits, today],
+  );
+  const unscheduledTasks = useMemo(
+    () => (isToday ? getUnscheduledTasks(tasks) : []),
+    [isToday, tasks],
+  );
+  const [isUnscheduledOpen, setIsUnscheduledOpen] = useState(false);
+  const [moving, setMoving] = useState<Task | null>(null);
+  const canMove = (task: Task) => hasOtherDay(getForwardMoveWindow(task, habits, today), task.date);
+
+  function handleAdded(task: Task) {
+    setAnnounce(`Added ${task.title}`);
+    if (task.date === viewDate) return;
+    const destination = task.date;
+    pushToast(
+      `Added to ${describeDestination(destination, today)}`,
+      destination === null ? undefined : { label: "View", onClick: () => setViewDate(destination) },
+    );
+  }
 
   const journal = useStore((s) => s.journal);
   const nudgeAckedThrough = useStore((s) => s.gratitudeNudgeAckedThrough);
@@ -148,12 +187,20 @@ export function TodayPage() {
 
       <div className="mt-8 flex flex-col gap-8">
         <section aria-label="Remaining" className="flex flex-col gap-3">
+          <EarlierDays
+            tasks={earlierTasks}
+            habits={habits}
+            today={today}
+            onMove={(task, date) => handleMoveTasks([task], date)}
+            onMoveAll={() => handleMoveTasks(earlierTasks, today)}
+            onLetGo={handleLetGo}
+          />
           {allDone ? (
             <AllDoneMarker isToday={isToday} />
           ) : (
             !isEmpty && <h2 className="text-sm font-medium text-foreground">Remaining</h2>
           )}
-          <AddTaskInline date={viewDate} onAdded={(t) => setAnnounce(`Added ${t}`)} />
+          <AddTaskInline date={viewDate} onAdded={handleAdded} />
           {isEmpty ? (
             <p className="text-sm text-muted">{describeEmptyDay(isToday)}</p>
           ) : (
@@ -169,8 +216,20 @@ export function TodayPage() {
               onSkip={handleSkip}
               onUnskip={handleUnskip}
               onDelete={handleDelete}
+              onMove={setMoving}
+              canMove={canMove}
+              onUnschedule={handleUnschedule}
               onReorder={handleReorderTasks}
               getMotion={getMotion}
+            />
+          )}
+          {unscheduledTasks.length > 0 && (
+            <UnscheduledRail
+              isOpen={isUnscheduledOpen}
+              backlog={unscheduledTasks}
+              onToggle={() => setIsUnscheduledOpen((wasOpen) => !wasOpen)}
+              onOpenTask={setEditing}
+              onScheduleTask={(task) => handleMoveTasks([task], today)}
             />
           )}
         </section>
@@ -198,7 +257,18 @@ export function TodayPage() {
         </div>
       )}
 
-      {pendingUndo && <UndoBar message="Task deleted" onUndo={undoDelete} />}
+      {pendingUndo && <UndoBar message={pendingUndo.message} onUndo={undoLast} />}
+
+      <MoveTaskModal
+        task={findLiveCopy(tasks, moving?.id)}
+        habits={habits}
+        today={today}
+        onPick={(task, date) => {
+          handleMoveTasks([task], date);
+          setMoving(null);
+        }}
+        onClose={() => setMoving(null)}
+      />
 
       <TaskDrawer task={editingTask} onClose={() => setEditing(null)} />
 
