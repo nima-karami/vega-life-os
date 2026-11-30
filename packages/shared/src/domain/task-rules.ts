@@ -42,7 +42,20 @@ export function buildTask(patch: Partial<Task>, order: number, makeId = uid): Ta
  */
 export function applyTaskPatch<T extends Task>(task: T, patch: Partial<Task>): T {
   const slotDate = task.habitId != null ? (task.slotDate ?? task.date) : task.slotDate;
-  return normalizeSchedule({ ...task, slotDate, ...patch, id: task.id });
+  const status = patch.status ?? getStatusAfterDateEdit(task, patch.date);
+  return normalizeSchedule({
+    ...task,
+    ...(slotDate === undefined ? {} : { slotDate }),
+    ...patch,
+    status,
+    id: task.id,
+  });
+}
+
+function getStatusAfterDateEdit(task: Task, date: Task["date"] | undefined): TaskStatus {
+  if (date === null && task.status === "todo") return "open";
+  if (date != null && task.date === null && task.status === "open") return "todo";
+  return task.status;
 }
 
 export function applyTaskStatus<T extends Task>(
@@ -57,11 +70,7 @@ export function applyTaskStatus<T extends Task>(
   };
 }
 export function unscheduleTask<T extends Task>(task: T): T {
-  return applyTaskPatch(task, {
-    date: null,
-    time: null,
-    status: task.status === "todo" ? "open" : task.status,
-  });
+  return applyTaskPatch(task, { date: null });
 }
 export function unlinkTaskFromHabit<T extends Task>(task: T): T {
   return applyTaskPatch(task, { habitId: null, kind: "oneoff", slotDate: null, detached: false });

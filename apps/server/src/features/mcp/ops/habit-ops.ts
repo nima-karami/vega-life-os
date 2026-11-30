@@ -226,16 +226,15 @@ export function planUpdateHabit(
   assertHabitLinks(dataset, fields);
   const next: HabitShape = { ...habit, ...fields, id };
   if ("goalId" in fields || "valueId" in fields) assertGoalUnderValue(dataset, next);
-  const rebuildsRunway =
-    !isDeepStrictEqual(next.schedule, habit.schedule) ||
-    (next.time ?? null) !== (habit.time ?? null);
+  const rebuildsRunway = !isDeepStrictEqual(next.schedule, habit.schedule);
+  const regeneratesRunway = rebuildsRunway || next.time !== habit.time;
   const tasks = getLoaded(dataset, "tasks");
   const dropTaskIds = rebuildsRunway
     ? findFutureUndoneInstanceIds(tasks.rows, id, clock.today)
     : [];
   const runway = planRunwayOperations(
     dataset,
-    { dropTaskIds, regenerateFor: rebuildsRunway ? [next] : [] },
+    { dropTaskIds, regenerateFor: regeneratesRunway ? [next] : [] },
     clock,
   );
   const edits = planInstanceUpdates(tasks, { before: habit, after: next, dropTaskIds }, clock);

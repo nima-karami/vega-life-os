@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { enterApp } from "./helpers/app";
+import { readStoredRows } from "./helpers/stored-rows";
 
 const HABIT = "Read 1h before bed";
 const RENAMED = "Read before sleep";
@@ -22,4 +23,48 @@ test("renaming a habit and moving its time updates the task already on Today", a
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("20:00");
   await expect(today.locator(".task-card", { hasText: HABIT })).toHaveCount(0);
+});
+
+test("switching a scheduled habit to Anytime keeps its tasks on their days", async ({ page }) => {
+  const name = "Practice scales";
+  await enterApp(page);
+  await page.goto("/habits");
+  await page.getByRole("button", { name: "Add habit" }).click();
+  await page.getByRole("textbox", { name: "Habit name" }).fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/habits\/[^/]+$/);
+  await page.getByRole("button", { name: "Scheduled", exact: true }).click();
+
+  const readInstances = async () =>
+    (
+      await readStoredRows<{ id: string; title: string; date: string | null; time: string | null }>(
+        page,
+        "tasks",
+      )
+    ).filter((task) => task.title === name);
+  await expect.poll(async () => (await readInstances()).length).toBeGreaterThan(1);
+  await expect
+    .poll(async () => (await readInstances()).every(({ time }) => time === "09:00"))
+    .toBe(true);
+  const datedInstances = (await readInstances()).map(({ id, date }) => ({ id, date }));
+  const dates = datedInstances.map(({ date }) => date).sort();
+  expect(dates).not.toContain(null);
+
+  await page.getByRole("button", { name: "Anytime", exact: true }).click();
+  await expect
+    .poll(async () => (await readInstances()).map(({ date }) => date).sort())
+    .toEqual(dates);
+  await expect
+    .poll(async () => (await readInstances()).every(({ time }) => time === null))
+    .toBe(true);
+
+  await page.goto("/today");
+  const remaining = page.getByRole("region", { name: "Remaining" });
+  await expect(remaining.getByText("Anytime today", { exact: true })).toBeVisible();
+  await expect(remaining.locator(".task-card", { hasText: name })).toContainText("Anytime");
+  const unscheduled = page.getByRole("button", { name: /Unscheduled/ });
+  await unscheduled.click();
+  await expect(page.locator("#unscheduled-rail")).toBeVisible();
+  await expect(page.locator("#unscheduled-rail").getByText(name, { exact: true })).toHaveCount(0);
+  expect((await readInstances()).map(({ id, date }) => ({ id, date }))).toEqual(datedInstances);
 });

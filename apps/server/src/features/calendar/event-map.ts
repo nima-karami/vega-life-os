@@ -1,4 +1,4 @@
-import type { CalendarEvent, Task } from "@vega/shared";
+import { type CalendarEvent, isAnytimeHabit, type Task } from "@vega/shared";
 import { addDays, addMinutes, differenceInMinutes, format, parseISO } from "date-fns";
 import { formatInstantInZone } from "./time-zone";
 
@@ -26,7 +26,7 @@ export type GEvent = {
  * instances (kind "habit", no time) are personal trackers, not calendar events.
  */
 export function isSchedulable(task: Task): boolean {
-  return task.date !== null && task.status !== "skip" && !(task.kind === "habit" && !task.time);
+  return task.date !== null && task.status !== "skip" && !isAnytimeHabit(task);
 }
 
 /**

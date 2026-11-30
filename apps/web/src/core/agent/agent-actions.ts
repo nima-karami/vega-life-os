@@ -13,8 +13,9 @@ const CLOSING_COPY: Record<ClosingStatus, { icon: IconName; verb: string; past: 
 };
 
 const describeWhen = (date: string | null | undefined, time: string | null | undefined) => {
-  const day = date ? ` · ${date === todayISO() ? "today" : date.slice(5)}` : " · backlog";
-  return `${day}${time ? ` ${time}` : ""}`;
+  if (!date) return " · backlog";
+  const day = date === todayISO() ? "today" : date.slice(5);
+  return ` · ${day}${time ? ` ${time}` : ""}`;
 };
 
 export const formatAddTaskLabel = (

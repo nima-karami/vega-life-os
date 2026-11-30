@@ -4,8 +4,8 @@ export const isResolved = <T extends Pick<Task, "status">>(t: T) =>
   t.status === "done" || t.status === "skip";
 
 /** An "anytime" habit instance: a habit-kind task with no time (all-day, tracked in the Daily-habits strip, not the calendar). */
-export const isAnytimeHabit = <T extends Pick<Task, "kind" | "time">>(t: T) =>
-  t.kind === "habit" && t.time === null;
+export const isAnytimeHabit = <T extends Pick<Task, "date" | "kind" | "time">>(t: T) =>
+  t.date !== null && t.kind === "habit" && t.time === null;
 
 export const byTime = <T extends Pick<Task, "time" | "order">>(a: T, b: T) =>
   (a.time ?? "99:99").localeCompare(b.time ?? "99:99") || a.order - b.order;

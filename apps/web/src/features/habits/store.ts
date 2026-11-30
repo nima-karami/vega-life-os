@@ -137,13 +137,13 @@ export const createHabitsSlice: Slice<HabitsSlice> = (set, get) => ({
     if (!habit) return;
     const next: Habit = { ...habit, ...patch, id };
     // a new definition rebuilds the future undone instances (detached ones are the user's)
-    const rebuildsRunway = patch.schedule !== undefined || patch.time !== undefined;
+    const rebuildsRunway = patch.schedule !== undefined;
     commitHabitChange(set, get, {
       habits: replaceHabit(get().habits, next),
       changed: next,
       before: habit,
       strippedTaskIds: rebuildsRunway ? findFutureUndoneInstanceIds(get().tasks, id) : [],
-      regenerate: rebuildsRunway,
+      regenerate: rebuildsRunway || habit.time !== next.time,
     });
   },
 

@@ -1,3 +1,4 @@
+import { buildTask } from "@vega/shared";
 import { describe, expect, it } from "vitest";
 import { parseRecord } from "../collection-store";
 
@@ -75,4 +76,16 @@ describe("a finance settlement reaching the server", () => {
   it("rejects the amended status, which is derived on screen and never stored", () => {
     expect(() => parseRecord("financeSettlements", settlement("amended"))).toThrow();
   });
+});
+
+it("normalizes a clock time on an undated task at the tRPC write boundary", () => {
+  const undated = buildTask({ id: "task" }, 0);
+  expect(parseRecord("tasks", { ...undated, time: "09:00" })).toMatchObject({
+    date: null,
+    time: null,
+    status: "open",
+  });
+  expect(
+    parseRecord("tasks", { ...undated, date: "2026-08-04", time: null, status: "todo" }),
+  ).toMatchObject({ date: "2026-08-04", time: null, status: "todo" });
 });

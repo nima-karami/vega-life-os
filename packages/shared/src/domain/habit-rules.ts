@@ -1,8 +1,9 @@
 import type { TaskCreate as Task } from "../entities/task";
 import type { HabitShape } from "./build-habit";
 import { localDayOf, todayISO } from "./date";
-import { habitLifecycle } from "./habit-lifecycle";
+import { habitLifecycle, isHabitActive } from "./habit-lifecycle";
 import { closeOpenPause } from "./paused-spans";
+import { findSlotOnOrBefore } from "./recurrence";
 /** undone, non-detached habit instances whose turn is today or later — the set a schedule
  *  change or archive rebuilds/strips. Past turns stay, even when carried onto a later day. */
 export function findFutureUndoneInstanceIds(
@@ -26,13 +27,8 @@ const INHERITED_FIELDS = [
   ["goalId", "goalId"],
 ] as const;
 
-type InheritedShape = Pick<HabitShape, "id" | "name" | "durationMin" | "valueId" | "goalId">;
-
-const isOpenInstance = (task: Task, habitId: string, today: string) =>
-  task.habitId === habitId &&
-  task.status === "todo" &&
-  !task.detached &&
-  [task.date, task.slotDate].some((day) => day != null && day >= today);
+const isOpenInstance = (task: Task, habitId: string) =>
+  task.habitId === habitId && task.status === "todo" && !task.detached;
 
 /**
  * The edits a habit change owes its undone instances from today on, so a renamed or
@@ -41,23 +37,31 @@ const isOpenInstance = (task: Task, habitId: string, today: string) =>
  */
 export function planInstanceEdits(
   tasks: Task[],
-  before: InheritedShape,
-  after: InheritedShape,
+  before: HabitShape,
+  after: HabitShape,
   today = todayISO(),
 ): { id: string; patch: Partial<Task> }[] {
   const changed = INHERITED_FIELDS.filter(([field]) => before[field] !== after[field]);
-  if (changed.length === 0) return [];
-  return tasks
-    .filter((task) => isOpenInstance(task, after.id, today))
-    .map((task) => ({
-      id: task.id,
-      patch: Object.fromEntries(
-        changed
-          .filter(([field, taskField]) => task[taskField] === before[field])
-          .map(([field, taskField]) => [taskField, after[field]]),
-      ) as Partial<Task>,
-    }))
-    .filter((edit) => Object.keys(edit.patch).length > 0);
+  const isTimeChanged = before.time !== after.time;
+  if (changed.length === 0 && !isTimeChanged) return [];
+  const latestTurn =
+    isTimeChanged && isHabitActive(before) ? findSlotOnOrBefore(before.schedule, today) : null;
+  return tasks.flatMap((task) => {
+    if (!isOpenInstance(task, after.id)) return [];
+    const isCurrent = [task.date, task.slotDate].some((day) => day != null && day >= today);
+    const patch = Object.fromEntries(
+      isCurrent
+        ? changed
+            .filter(([field, taskField]) => task[taskField] === before[field])
+            .map(([field, taskField]) => [taskField, after[field]])
+        : [],
+    ) as Partial<Task>;
+    const isOwed = latestTurn !== null && (task.slotDate ?? task.date) === latestTurn;
+    if (isTimeChanged && task.date !== null && task.time === before.time && (isCurrent || isOwed)) {
+      patch.time = after.time;
+    }
+    return Object.keys(patch).length > 0 ? [{ id: task.id, patch }] : [];
+  });
 }
 
 export function applyHabitTransition<H extends HabitShape>(

@@ -404,7 +404,7 @@ describe("runway bookkeeping", () => {
     expect(outcome.changeSet.operations.filter((op) => op.collection === "tasks")).toEqual([]);
   });
 
-  it("reports no created tasks when a time change rebuilds the same slots", () => {
+  it("updates clock time in place without recreating occupied slots", () => {
     const slots = [
       "2026-11-20",
       "2026-11-23",
@@ -414,15 +414,39 @@ describe("runway bookkeeping", () => {
       "2026-12-02",
       "2026-12-04",
     ];
-    const tasks = slots.map((date) => makeInstance(date, { id: `t_h_run_${date}` }));
+    const tasks = slots.map((date) => makeInstance(date, { id: `t_h_run_${date}`, time: "07:00" }));
     const outcome = planUpdateHabit(
-      seed([makeHabit()], tasks),
+      seed([makeHabit({ time: "07:00" })], tasks),
       "h_run",
       { fields: { time: "06:30" }, ignoredKeys: [] },
       clock,
     );
     expect(outcome.result.createdTaskIds).toEqual([]);
+    expect(outcome.result.updatedTaskIds).toEqual(tasks.map(({ id }) => id));
     expect(idsOf(outcome.changeSet.operations, "remove", "tasks")).toEqual([]);
+  });
+
+  it("clears the inherited time of an owed turn on its existing date", () => {
+    const carried = makeInstance("2026-11-20", {
+      id: "t_carried",
+      date: "2026-11-21",
+      slotDate: "2026-11-20",
+      time: "07:00",
+      note: "Keep",
+    });
+    const outcome = planUpdateHabit(
+      seed([makeHabit({ time: "07:00" })], [carried]),
+      "h_run",
+      { fields: { time: null }, ignoredKeys: [] },
+      computeZonedClock("America/Toronto", Date.parse("2026-11-22T15:00:00Z")),
+    );
+    expect(outcome.result.updatedTaskIds).toContain(carried.id);
+    const update = outcome.changeSet.operations.find(
+      (op) => op.kind === "put" && op.collection === "tasks" && op.record.id === carried.id,
+    );
+    expect(update).toMatchObject({
+      record: { date: carried.date, slotDate: carried.slotDate, time: null, note: "Keep" },
+    });
   });
 
   it("bounds slot ids for a long habit id and shares them with check-in", () => {

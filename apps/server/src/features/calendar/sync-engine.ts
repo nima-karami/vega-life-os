@@ -1,4 +1,4 @@
-import type { Task, Tombstone } from "@vega/shared";
+import { applyTaskPatch, isAnytimeHabit, type Task, type Tombstone } from "@vega/shared";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import type { Firestore } from "firebase-admin/firestore";
 import { toWritable } from "../../core/repository";
@@ -104,13 +104,16 @@ function googleWins(task: Task, event: GEvent): boolean {
  * moved event wins only under whole-event LWW.
  */
 export function computePullUpdate(task: Task, event: GEvent, timeZone: string): PullUpdate | null {
+  // Calendar can echo the event VEGA removed when this turn became Anytime.
+  if (isAnytimeHabit(task)) return null;
   if (event.status === "cancelled") {
+    if (task.date === null) return null;
     if (task.status === "done" || task.status === "skip") return null;
     if (!googleWins(task, event)) return null;
     return { taskId: task.id, date: null, time: null, unscheduled: true };
   }
   const want = fromGEvent(event, timeZone);
-  if (want.date === task.date && want.time === task.time) return null;
+  if (want.date === null || (want.date === task.date && want.time === task.time)) return null;
   if (!googleWins(task, event)) return null;
   return { taskId: task.id, date: want.date, time: want.time };
 }
@@ -306,14 +309,7 @@ async function applyTaskPull(
   const records = pull.flatMap((update) => {
     const task = byId.get(update.taskId);
     if (!task) return [];
-    return [
-      {
-        ...toWritable<"tasks">(task),
-        date: update.date,
-        time: update.time,
-        ...(update.unscheduled ? { status: "open" as const } : {}),
-      },
-    ];
+    return [applyTaskPatch(toWritable<"tasks">(task), { date: update.date, time: update.time })];
   });
   for (const stored of await writer.upsertMany("tasks", records)) byId.set(stored.id, stored);
   return [...byId.values()];

@@ -1,4 +1,4 @@
-import { isResolved } from "@vega/shared";
+import { unscheduleTask as buildUnscheduledTask, isResolved } from "@vega/shared";
 import { useCallback, useEffect, useState } from "react";
 import { pulseHaptic } from "@/core/lib/haptics";
 import { useStore } from "@/core/store";
@@ -37,6 +37,7 @@ function findUntouched(before: Task[], getWritten: (task: Task) => Partial<Sched
     if (!current) return false;
     return (
       (written.date === undefined || current.date === written.date) &&
+      (written.time === undefined || current.time === written.time) &&
       (written.status === undefined || current.status === written.status)
     );
   });
@@ -149,6 +150,7 @@ export function useTodayTaskActions(tasks: Task[], viewDate: string, today: stri
     });
     const getWritten = (task: Task) => ({
       date,
+      time: task.time,
       status: task.status === "open" ? ("todo" as const) : task.status,
     });
     updateTasks(moved.map((task) => ({ id: task.id, patch: getWritten(task) })));
@@ -160,15 +162,17 @@ export function useTodayTaskActions(tasks: Task[], viewDate: string, today: stri
     settle.cancel(task.id);
     unscheduleTask(task.id);
     offerUndo(`Unscheduled ${quoteTitle(task.title)}`, () =>
-      restoreSchedules([task], () => ({ date: null, status: "open" })),
+      restoreSchedules([task], (prior) => getSchedule(buildUnscheduledTask(prior))),
     );
   }
 
   function handleLetGo(task: Task) {
     setStatus(task.id, "skip");
-    offerUndo(`Skipped ${quoteTitle(task.title)}`, () =>
-      restoreSchedules([task], () => ({ status: "skip" })),
-    );
+    offerUndo(`Skipped ${quoteTitle(task.title)}`, () => {
+      if (findUntouched([task], () => ({ status: "skip" })).length) {
+        setStatus(task.id, task.status);
+      }
+    });
   }
 
   return {

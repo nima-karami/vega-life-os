@@ -7,7 +7,6 @@ import {
   getGeneratingHabits,
   getWeekDays,
   linkTaskToHabit,
-  normalizeSchedule,
   planUpcoming,
   relinkTaskToHabit,
   uid,
@@ -30,7 +29,7 @@ export interface TasksSlice {
   cycleStatus: (id: string) => void;
   setNote: (id: string, note: string) => void;
   moveTask: (id: string, date: string | null, time?: string | null) => void;
-  /** clear date+time in one tap (todo→open; habit instance detaches); safe no-op on missing */
+  /** clear date+time in one tap (todo→open; habit slot stays bound); safe no-op on missing */
   unscheduleTask: (id: string) => void;
   /** snap a detached habit instance back to its template (schedule + lineage + title);
    *  no-op unless it's a detached habit instance whose parent habit still exists */
@@ -180,9 +179,7 @@ export const createTasksSlice: Slice<TasksSlice> = (set, get) => ({
 
   bulkUpdateTasks: (ids, patch) => {
     const idset = new Set(ids);
-    writeTaskPatches(set, (t) =>
-      idset.has(t.id) ? normalizeSchedule({ ...t, ...patch, id: t.id }) : null,
-    );
+    writeTaskPatches(set, (t) => (idset.has(t.id) ? applyTaskPatch(t, patch) : null));
   },
 
   updateTasks: (patches) => {

@@ -1,4 +1,4 @@
-import { type CollectionName, createSchemasByCollection } from "@vega/shared";
+import { type CollectionName, createSchemasByCollection, normalizeSchedule } from "@vega/shared";
 import type { Firestore } from "firebase-admin/firestore";
 import type { z } from "zod";
 import { AppError, toTrpcError } from "./errors";
@@ -25,6 +25,9 @@ export function parseRecord<C extends CollectionName>(
 ): WritableEntity<C> {
   const result = writableSchema(collection).safeParse(record);
   if (!result.success) throw toTrpcError(new AppError("BAD_REQUEST", result.error.message));
+  if (collection === "tasks") {
+    return normalizeSchedule(result.data as WritableEntity<"tasks">) as WritableEntity<C>;
+  }
   return result.data;
 }
 
