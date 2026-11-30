@@ -4,7 +4,9 @@ import { AppError } from "../../core/errors";
 import type { AccessTokenResolver } from "../access-tokens/grant";
 import { hashAccessToken } from "../access-tokens/token-codec";
 import { shouldStampLastUsed } from "../access-tokens/token-store";
+import { removeConnectionTokens } from "./cleanup";
 import {
+  buildRevocation,
   isPast,
   OAUTH_CONNECTIONS,
   OAUTH_TOKENS,
@@ -71,10 +73,13 @@ export async function listConnections(
   firestore: Firestore,
   uid: string,
 ): Promise<OauthConnectionRow[]> {
-  const snapshot = await firestore.collection(OAUTH_CONNECTIONS).where("uid", "==", uid).get();
+  const snapshot = await firestore
+    .collection(OAUTH_CONNECTIONS)
+    .where("uid", "==", uid)
+    .where("revokedAt", "==", null)
+    .get();
   return snapshot.docs
     .map((doc) => doc.data() as StoredConnection)
-    .filter((stored) => stored.revokedAt === null)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
     .map(toConnectionRow);
 }
@@ -84,12 +89,15 @@ export async function revokeConnection(
   firestore: Firestore,
   uid: string,
   id: string,
-  nowIso: string,
+  nowMs: number,
 ): Promise<void> {
   const connectionRef = firestore.collection(OAUTH_CONNECTIONS).doc(id);
   const stored = (await connectionRef.get()).data() as StoredConnection | undefined;
   if (!stored || stored.uid !== uid || stored.revokedAt !== null) {
     throw new AppError("NOT_FOUND", "connection not found");
   }
-  await connectionRef.update({ revokedAt: nowIso });
+  await connectionRef.update(buildRevocation(nowMs));
+  await removeConnectionTokens(firestore, [id]).catch(() => {
+    console.error("tokens of a revoked connection could not be removed");
+  });
 }

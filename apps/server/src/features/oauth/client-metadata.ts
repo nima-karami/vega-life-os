@@ -1,9 +1,17 @@
 import { z } from "zod";
 
-/** Owner decision D1: only these hosts may publish a client id this server will trust. */
-const ALLOWED_CLIENT_HOSTS = new Set(["claude.ai", "chatgpt.com"]);
+/**
+ * Owner decision D1, pinned to the exact documents each app publishes. A client id is trusted
+ * only when it is byte-equal to one of these; adding an app is adding a line here.
+ */
+const ALLOWED_CLIENT_IDS: readonly string[] = [
+  "https://claude.ai/oauth/mcp-oauth-client-metadata",
+  "https://claude.ai/oauth/claude-code-client-metadata",
+  "https://chatgpt.com/oauth/client.json",
+];
+
 const CACHE_LIFETIME_MS = 5 * 60 * 1000;
-const CACHE_ENTRY_LIMIT = 50;
+const FAILURE_CACHE_LIFETIME_MS = 30 * 1000;
 const CLIENT_NAME_LIMIT = 80;
 
 export type ClientMetadata = {
@@ -26,23 +34,28 @@ const clientDocumentSchema = z.object({
   client_id: z.string(),
   client_name: z.string().optional(),
   redirect_uris: z.array(z.string().min(1).max(2048)).min(1).max(20),
-  token_endpoint_auth_method: z.literal("none").optional(),
+  token_endpoint_auth_method: z.string().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });
 
-function isPlainHttpsUrl(url: URL): boolean {
-  return url.protocol === "https:" && !url.port && !url.username && !url.password && !url.hash;
+type ClientDocument = z.infer<typeof clientDocumentSchema>;
+
+/**
+ * This server advertises `none` only, so a client must be able to act as a public client.
+ * ChatGPT states a `private_key_jwt` preference but lists `none` too, and picks from the
+ * overlap with the server's list, which is `none`.
+ */
+function canActAsPublicClient(document: ClientDocument): boolean {
+  const preferred = document.token_endpoint_auth_method;
+  const supported = document.token_endpoint_auth_methods_supported;
+  return supported ? supported.includes("none") : preferred === undefined || preferred === "none";
 }
 
 export function parseClientId(clientId: string): URL {
-  if (!URL.canParse(clientId)) throw new ClientMetadataError("client_id is not a URL");
-  const url = new URL(clientId);
-  if (url.href !== clientId || !isPlainHttpsUrl(url) || url.pathname === "/") {
-    throw new ClientMetadataError("client_id is not a canonical https document URL");
+  if (!ALLOWED_CLIENT_IDS.includes(clientId)) {
+    throw new ClientMetadataError("client_id is not an allowed client");
   }
-  if (!ALLOWED_CLIENT_HOSTS.has(url.hostname)) {
-    throw new ClientMetadataError("client_id host is not allowed");
-  }
-  return url;
+  return new URL(clientId);
 }
 
 export function parseClientDocument(clientUrl: URL, document: unknown): ClientMetadata {
@@ -50,6 +63,9 @@ export function parseClientDocument(clientUrl: URL, document: unknown): ClientMe
   if (!parsed.success) throw new ClientMetadataError("client metadata document is malformed");
   if (parsed.data.client_id !== clientUrl.href) {
     throw new ClientMetadataError("client metadata document names another client_id");
+  }
+  if (!canActAsPublicClient(parsed.data)) {
+    throw new ClientMetadataError("client cannot authenticate as a public client");
   }
   const clientName = parsed.data.client_name?.trim().slice(0, CLIENT_NAME_LIMIT);
   return {
@@ -59,26 +75,43 @@ export function parseClientDocument(clientUrl: URL, document: unknown): ClientMe
   };
 }
 
+type CachedOutcome = { expiresAtMs: number } & (
+  | { metadata: ClientMetadata }
+  | { failure: ClientMetadataError }
+);
+
+/** Keys are allowlisted client ids only, so the cache can never outgrow the allowlist. */
 export function createClientMetadataLoader(
   fetchDocument: ClientDocumentFetcher,
   now: () => number = Date.now,
 ): ClientMetadataLoader {
-  const cache = new Map<string, { metadata: ClientMetadata; expiresAtMs: number }>();
+  const cache = new Map<string, CachedOutcome>();
 
-  return async (clientId) => {
-    const clientUrl = parseClientId(clientId);
-    const cached = cache.get(clientId);
-    if (cached && cached.expiresAtMs > now()) return cached.metadata;
-
+  const loadFresh = async (clientUrl: URL): Promise<ClientMetadata> => {
     let document: unknown;
     try {
       document = await fetchDocument(clientUrl);
     } catch {
       throw new ClientMetadataError("client metadata document could not be fetched");
     }
-    const metadata = parseClientDocument(clientUrl, document);
-    if (cache.size >= CACHE_ENTRY_LIMIT) cache.clear();
-    cache.set(clientId, { metadata, expiresAtMs: now() + CACHE_LIFETIME_MS });
-    return metadata;
+    return parseClientDocument(clientUrl, document);
+  };
+
+  return async (clientId) => {
+    const clientUrl = parseClientId(clientId);
+    const cached = cache.get(clientId);
+    if (cached && cached.expiresAtMs > now()) {
+      if ("failure" in cached) throw cached.failure;
+      return cached.metadata;
+    }
+    try {
+      const metadata = await loadFresh(clientUrl);
+      cache.set(clientId, { metadata, expiresAtMs: now() + CACHE_LIFETIME_MS });
+      return metadata;
+    } catch (error) {
+      if (!(error instanceof ClientMetadataError)) throw error;
+      cache.set(clientId, { failure: error, expiresAtMs: now() + FAILURE_CACHE_LIFETIME_MS });
+      throw error;
+    }
   };
 }

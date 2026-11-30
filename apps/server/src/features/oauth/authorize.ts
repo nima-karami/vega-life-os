@@ -4,7 +4,11 @@ import { type AuthorizationServer, isSameResource } from "./authorization-server
 import { ClientMetadataError, type ClientMetadataLoader } from "./client-metadata";
 import { isCodeChallenge } from "./pkce";
 import { isRegisteredRedirect } from "./redirect-match";
-import { buildAuthorizationRedirect, createAuthorizationRequest } from "./request-store";
+import {
+  buildAuthorizationRedirect,
+  createAuthorizationRequest,
+  PendingRequestLimitError,
+} from "./request-store";
 
 const STATE_LENGTH_LIMIT = 1024;
 
@@ -13,9 +17,14 @@ export type OauthHttpDeps = {
   server: AuthorizationServer;
   loadClientMetadata: ClientMetadataLoader;
   now: () => number;
+  sweepExpiredRows: () => void;
 };
 
-type AuthorizeError = "unsupported_response_type" | "invalid_request" | "invalid_target";
+type AuthorizeError =
+  | "unsupported_response_type"
+  | "invalid_request"
+  | "invalid_target"
+  | "temporarily_unavailable";
 
 /** RFC 6749 §3.1: a parameter sent twice is as invalid as one not sent. */
 export function readSingleParameter(parameters: URLSearchParams, name: string): string | null {
@@ -47,6 +56,18 @@ function readState(parameters: URLSearchParams): string | null {
   return state !== null && state.length <= STATE_LENGTH_LIMIT ? state : null;
 }
 
+/** `state` is the client's to use or not (RFC 6749 §4.1.1); PKCE is what this server requires. */
+function isStateUsable(parameters: URLSearchParams): boolean {
+  return !parameters.has("state") || readState(parameters) !== null;
+}
+
+/** This server is one resource, so a request that names none can only mean this one. */
+function isResourceAcceptable(parameters: URLSearchParams, server: AuthorizationServer): boolean {
+  if (!parameters.has("resource")) return true;
+  const resource = readSingleParameter(parameters, "resource");
+  return resource !== null && isSameResource(resource, server.resource);
+}
+
 /** The owner picks the scope on the consent page; the request only says what the app hoped for. */
 function readRequestedScope(parameters: URLSearchParams): AccessTokenScope {
   const requested = readSingleParameter(parameters, "scope")?.split(/\s+/) ?? [];
@@ -65,10 +86,8 @@ function findRequestError(
     readSingleParameter(parameters, "code_challenge_method") === "S256" &&
     challenge !== null &&
     isCodeChallenge(challenge);
-  if (!isPkceValid || readState(parameters) === null) return "invalid_request";
-  const resource = readSingleParameter(parameters, "resource");
-  if (resource === null || !isSameResource(resource, server.resource)) return "invalid_target";
-  return null;
+  if (!isPkceValid || !isStateUsable(parameters)) return "invalid_request";
+  return isResourceAcceptable(parameters, server) ? null : "invalid_target";
 }
 
 async function loadTrustedClient(loadClientMetadata: ClientMetadataLoader, clientId: string) {
@@ -101,30 +120,27 @@ export async function handleAuthorizeRequest(
   }
 
   const state = readState(parameters);
+  const redirectWithError = (error: AuthorizeError) =>
+    redirectTo(buildAuthorizationRedirect(redirectUri, deps.server.issuer, { error, state }));
   const requestError = findRequestError(parameters, deps.server);
-  if (requestError !== null) {
-    return redirectTo(
-      buildAuthorizationRedirect(redirectUri, deps.server.issuer, {
-        error: requestError,
-        ...(state === null ? {} : { state }),
-      }),
-    );
-  }
+  if (requestError !== null) return redirectWithError(requestError);
 
-  const requestId = await createAuthorizationRequest(
-    deps.firestore,
-    {
-      clientId: client.clientId,
-      clientName: client.clientName,
-      redirectUri,
-      codeChallenge: readSingleParameter(parameters, "code_challenge") ?? "",
-      resource: deps.server.resource,
-      requestedScope: readRequestedScope(parameters),
-      state: state ?? "",
-    },
-    deps.now(),
-  );
-  const consentUrl = new URL(deps.server.consentUrl);
-  consentUrl.searchParams.set("request", requestId);
-  return redirectTo(consentUrl.href);
+  const draft = {
+    clientId: client.clientId,
+    clientName: client.clientName,
+    redirectUri,
+    codeChallenge: readSingleParameter(parameters, "code_challenge") ?? "",
+    resource: deps.server.resource,
+    requestedScope: readRequestedScope(parameters),
+    state,
+  };
+  try {
+    const requestId = await createAuthorizationRequest(deps.firestore, draft, deps.now());
+    const consentUrl = new URL(deps.server.consentUrl);
+    consentUrl.searchParams.set("request", requestId);
+    return redirectTo(consentUrl.href);
+  } catch (error) {
+    if (!(error instanceof PendingRequestLimitError)) throw error;
+    return redirectWithError("temporarily_unavailable");
+  }
 }

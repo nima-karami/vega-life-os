@@ -51,9 +51,7 @@ export const oauthRouter = router({
   revokeConnection: protectedProcedure
     .input(oauthRevokeConnectionInputSchema)
     .mutation(async ({ ctx, input }) => {
-      await runWithTrpcErrors(() =>
-        revokeConnection(ctx.firestore, ctx.uid, input.id, new Date().toISOString()),
-      );
+      await runWithTrpcErrors(() => revokeConnection(ctx.firestore, ctx.uid, input.id, Date.now()));
       return { ok: true as const };
     }),
 });

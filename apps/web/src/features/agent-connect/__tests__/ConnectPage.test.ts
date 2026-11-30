@@ -127,6 +127,31 @@ describe("ConnectPage (AC10)", () => {
     expect(container.textContent).toContain("Claude Code wants to connect to your VEGA account.");
   });
 
+  it("warns, before the buttons, to approve only a connection the user started", async () => {
+    await renderPage();
+
+    const warning = "Only approve if you just started this from Claude Code yourself.";
+    const text = container.textContent ?? "";
+    expect(text).toContain(warning);
+    expect(text).toContain("If a link or a message brought you here, choose Deny.");
+    expect(text.indexOf(warning)).toBeLessThan(text.indexOf("Approve"));
+    expect(text).toContain("returns to a program on this device");
+  });
+
+  it("leaves the device warning out for an app that returns to a website", async () => {
+    mocks.getRequest.mockResolvedValue({
+      clientName: "ChatGPT",
+      clientHost: "chatgpt.com",
+      redirectHost: "chatgpt.com",
+      requestedScope: "read",
+    });
+    await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("Only approve if you just started this from ChatGPT yourself.");
+    expect(text).not.toContain("a program on this device");
+  });
+
   it("has one h1 and puts focus on it", async () => {
     await renderPage();
 

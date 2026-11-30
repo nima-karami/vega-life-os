@@ -46,6 +46,24 @@ function RequestFacts({ request }: { request: OauthConsentRequest }) {
   );
 }
 
+const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+/** The request isn't tied to the browser that started it, so the user is the last check. */
+function ApprovalWarning({ request }: { request: OauthConsentRequest }) {
+  return (
+    <div className="rounded-md border border-border px-3 py-2 text-sm text-foreground">
+      <p className="font-medium">
+        Only approve if you just started this from {request.clientName} yourself.
+      </p>
+      <p className="mt-1 text-muted">
+        If a link or a message brought you here, choose Deny.
+        {LOOPBACK_HOST.test(request.redirectHost) &&
+          " This app returns to a program on this device, so check that you're the one who opened it."}
+      </p>
+    </div>
+  );
+}
+
 function ConsentPanel({ requestId }: { requestId: string | null }) {
   const { phase, request, errorMessage, retryLoad, approve, deny } = useConsentRequest(requestId);
   const [scope, setScope] = useState<AccessTokenScope>("read");
@@ -90,6 +108,7 @@ function ConsentPanel({ requestId }: { requestId: string | null }) {
             </ButtonGroup>
             <p className="mt-2 text-xs text-muted">{selectedChoice?.summary}</p>
           </div>
+          <ApprovalWarning request={request} />
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" isDisabled={isSubmitting} onPress={() => void approve(scope)}>
               {isSubmitting && <Spinner size="sm" color="current" />}

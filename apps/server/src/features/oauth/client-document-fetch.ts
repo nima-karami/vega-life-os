@@ -49,7 +49,7 @@ export function readJsonDocument(url: URL, transport: DocumentTransport): Promis
         agent: false,
         lookup: transport.lookup,
         signal: AbortSignal.timeout(transport.timeoutMs),
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", "User-Agent": "oauth-client-metadata-fetch" },
       },
       (response) => {
         if (response.statusCode !== 200) {

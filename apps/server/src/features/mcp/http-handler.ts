@@ -20,9 +20,11 @@ export type McpHttpDeps = {
   now?: () => number;
 };
 
-function buildChallenge(resourceMetadataUrl: string | undefined): string {
+/** RFC 6750 §3: a refused token is named as the reason; a call with no token gets none. */
+function buildChallenge(resourceMetadataUrl: string | undefined, hasToken: boolean): string {
   if (resourceMetadataUrl === undefined) return 'Bearer realm="vega"';
-  return `Bearer resource_metadata="${resourceMetadataUrl}", scope="read"`;
+  const reason = hasToken ? 'error="invalid_token", ' : "";
+  return `Bearer ${reason}resource_metadata="${resourceMetadataUrl}", scope="read"`;
 }
 
 export async function handleMcpRequest(request: Request, deps: McpHttpDeps): Promise<Response> {
@@ -44,7 +46,7 @@ export async function handleMcpRequest(request: Request, deps: McpHttpDeps): Pro
   if (!grant) {
     return new Response(null, {
       status: 401,
-      headers: { "WWW-Authenticate": buildChallenge(deps.resourceMetadataUrl) },
+      headers: { "WWW-Authenticate": buildChallenge(deps.resourceMetadataUrl, token !== null) },
     });
   }
 

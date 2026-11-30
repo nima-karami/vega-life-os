@@ -2,49 +2,28 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { OAUTH_CONNECTION_LIMIT } from "@vega/shared";
-import type { DocumentReference } from "firebase-admin/firestore";
+import { type DocumentReference, Timestamp } from "firebase-admin/firestore";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestServer, type TestServer } from "../../../test/harness";
 import { hashAccessToken } from "../../access-tokens/token-codec";
 import { createAccessToken, revokeAccessToken } from "../../access-tokens/token-store";
 import { removeExpiredOauthRows } from "../cleanup";
 import type { TokenResponse } from "../token-grants";
+import {
+  CHATGPT_CLIENT,
+  CHATGPT_REDIRECT,
+  CLAUDE_CLIENT,
+  CLAUDE_CODE_CLIENT,
+  CLAUDE_REDIRECT,
+  publishedClientDocuments,
+} from "./published-client-documents";
 
 const ISSUER = "https://api.vega.example";
 const RESOURCE = `${ISSUER}/mcp`;
 const CONSENT_PAGE = "https://app.vega.example/connect";
-const CLAUDE_CLIENT = "https://claude.ai/oauth/mcp-client-metadata";
-const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
-const CLAUDE_CODE_CLIENT = "https://claude.ai/oauth/claude-code-client-metadata";
-const CHATGPT_CLIENT = "https://chatgpt.com/oauth/client.json";
-const CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
-const MISLABELLED_CLIENT = "https://claude.ai/oauth/mislabelled";
-const UNREACHABLE_CLIENT = "https://claude.ai/oauth/unreachable";
 const WRITE_TOOL = "create_record";
 const READ_TOOLS = ["describe_collection", "get_day", "get_overview", "get_record", "list_records"];
-
-const clientDocuments: Record<string, unknown> = {
-  [CLAUDE_CLIENT]: {
-    client_id: CLAUDE_CLIENT,
-    client_name: "Claude",
-    redirect_uris: [CLAUDE_REDIRECT],
-    token_endpoint_auth_method: "none",
-  },
-  [CLAUDE_CODE_CLIENT]: {
-    client_id: CLAUDE_CODE_CLIENT,
-    client_name: "Claude Code",
-    redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"],
-  },
-  [CHATGPT_CLIENT]: {
-    client_id: CHATGPT_CLIENT,
-    client_name: "ChatGPT",
-    redirect_uris: [CHATGPT_REDIRECT],
-  },
-  [MISLABELLED_CLIENT]: {
-    client_id: CLAUDE_CLIENT,
-    redirect_uris: [CLAUDE_REDIRECT],
-  },
-};
+const PENDING_REQUEST_LIMIT = 200;
 
 type AuthorizeParameters = Record<string, string | undefined>;
 type Scope = "read" | "write";
@@ -65,7 +44,7 @@ function createPkcePair() {
   return { verifier, challenge };
 }
 
-function authorize(overrides: AuthorizeParameters = {}, callerAddress = nextCallerAddress()) {
+function authorize(overrides: AuthorizeParameters = {}, baseUrl = server.url) {
   const parameters: AuthorizeParameters = {
     response_type: "code",
     client_id: CLAUDE_CLIENT,
@@ -76,11 +55,11 @@ function authorize(overrides: AuthorizeParameters = {}, callerAddress = nextCall
     state: "state-123",
     ...overrides,
   };
-  const url = new URL("/oauth/authorize", server.url);
+  const url = new URL("/oauth/authorize", baseUrl);
   for (const [name, value] of Object.entries(parameters)) {
     if (value !== undefined) url.searchParams.set(name, value);
   }
-  return fetch(url, { redirect: "manual", headers: { "X-Forwarded-For": callerAddress } });
+  return fetch(url, { redirect: "manual", headers: { "X-Forwarded-For": nextCallerAddress() } });
 }
 
 async function startConsent(overrides: AuthorizeParameters = {}): Promise<string> {
@@ -142,13 +121,14 @@ async function connectApp(scope: Scope, uid: string = randomUUID()): Promise<Con
   return { tokens: (await response.json()) as TokenResponse, verifier, code, uid };
 }
 
-function postMcp(token?: string) {
-  return fetch(`${server.url}/mcp`, {
+function postMcp(token?: string, extraHeaders: Record<string, string> = {}, baseUrl = server.url) {
+  return fetch(`${baseUrl}/mcp`, {
     method: "POST",
     headers: {
       Accept: "application/json, text/event-stream",
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...extraHeaders,
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
@@ -189,21 +169,25 @@ async function countTokensOfUser(uid: string): Promise<number> {
   return tokenCount;
 }
 
-async function countRequestsOfClient(clientId: string): Promise<number> {
+async function countRequestsWithState(state: string): Promise<number> {
   const requests = await server.firestore
     .collection("oauthRequests")
-    .where("clientId", "==", clientId)
+    .where("state", "==", state)
     .get();
   return requests.size;
 }
 
+const exists = async (ref: DocumentReference) => (await ref.get()).exists;
+const toPast = (ageMs: number) => new Date(Date.now() - ageMs).toISOString();
+const purgeable = () => Timestamp.fromMillis(Date.now() - 1000);
+
+const fetchPublishedDocument = async (url: URL) => {
+  if (!(url.href in publishedClientDocuments)) throw new Error("unreachable");
+  return publishedClientDocuments[url.href];
+};
+
 beforeAll(async () => {
-  server = await bootTestServer({
-    fetchClientDocument: async (url) => {
-      if (!(url.href in clientDocuments)) throw new Error("unreachable");
-      return clientDocuments[url.href];
-    },
-  });
+  server = await bootTestServer({ fetchClientDocument: fetchPublishedDocument });
 });
 
 afterAll(async () => {
@@ -260,7 +244,7 @@ describe("discovery", () => {
 });
 
 describe("authorization code flow", () => {
-  it("AC3: a claude.ai-shaped client gets a token that lists the tools", async () => {
+  it("AC3: claude.ai, by the document it publishes, gets a token that lists the tools", async () => {
     const uid = randomUUID();
     const { verifier, challenge } = createPkcePair();
     const requestId = await startConsent({ code_challenge: challenge, scope: "read write" });
@@ -350,6 +334,15 @@ describe("authorization code flow", () => {
     const chatgpt = { client_id: CHATGPT_CLIENT, redirect_uri: CHATGPT_REDIRECT };
     const approved = await approveToCode(uid, "write", chatgpt);
     expect(new URL(approved.redirectUrl).searchParams.get("iss")).toBe(ISSUER);
+    const exchanged = await requestToken({
+      ...codeForm(approved.code, approved.verifier),
+      ...chatgpt,
+    });
+    expect(exchanged.status).toBe(200);
+    const { access_token: accessToken } = (await exchanged.json()) as TokenResponse;
+    expect(await listToolNames(accessToken)).toEqual(
+      expect.arrayContaining([...READ_TOOLS, WRITE_TOOL]),
+    );
 
     const requestId = await startConsent(chatgpt);
     const denied = new URL(
@@ -394,24 +387,88 @@ describe("AC4: a code that does not match its request issues nothing", () => {
     expect(await countTokensOfUser(uid)).toBe(0);
   });
 
-  it("a reused code fails with invalid_grant and takes its connection down", async () => {
+  async function useBeyondGrace(code: string) {
+    await server.firestore
+      .collection("oauthCodes")
+      .doc(hashAccessToken(code))
+      .update({ usedAt: toPast(11_000) });
+  }
+
+  it("a retry inside the grace window gets the pair it was already given", async () => {
     const { tokens, code, verifier, uid } = await connectApp("read");
 
-    await expectInvalidGrant(await requestToken(codeForm(code, verifier)));
+    const retry = await requestToken(codeForm(code, verifier));
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+    });
     expect(await countTokensOfUser(uid)).toBe(2);
+    expect((await postMcp(tokens.access_token)).status).toBe(200);
+  });
+
+  it("a used code that returns after the grace window takes its connection down", async () => {
+    const { tokens, code, verifier } = await connectApp("read");
+    await useBeyondGrace(code);
+
+    await expectInvalidGrant(await requestToken(codeForm(code, verifier)));
     expect((await postMcp(tokens.access_token)).status).toBe(401);
     await expectInvalidGrant(await requestToken(refreshForm(tokens.refresh_token)));
   });
 
-  it("two exchanges racing for one code issue exactly one pair", async () => {
+  it.each<[string, Record<string, string>]>([
+    ["a wrong verifier", { code_verifier: createPkcePair().verifier }],
+    ["another client", { client_id: CHATGPT_CLIENT }],
+    ["a mismatched redirect_uri", { redirect_uri: "https://claude.ai/api/mcp/other" }],
+    ["a mismatched resource", { resource: "https://other.example/mcp" }],
+    ["an empty resource", { resource: "" }],
+  ])("a used code replayed with %s is refused and the connection lives on", async (_case, change) => {
+    const { tokens, code, verifier } = await connectApp("read");
+    const replay = { ...codeForm(code, verifier), ...change };
+
+    await expectInvalidGrant(await requestToken(replay));
+    await useBeyondGrace(code);
+    await expectInvalidGrant(await requestToken(replay));
+    expect((await postMcp(tokens.access_token)).status).toBe(200);
+  });
+
+  it("two exchanges racing for one code get one pair, and it works", async () => {
     const uid = randomUUID();
     const { code, verifier } = await approveToCode(uid, "read");
 
-    const statuses = await Promise.all(
-      [1, 2].map(async () => (await requestToken(codeForm(code, verifier))).status),
-    );
-    expect(statuses.sort()).toEqual([200, 400]);
+    const responses = await Promise.all([1, 2].map(() => requestToken(codeForm(code, verifier))));
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    const [first, second] = (await Promise.all(
+      responses.map((response) => response.json()),
+    )) as TokenResponse[];
+    expect(second.access_token).toBe(first.access_token);
+    expect(second.refresh_token).toBe(first.refresh_token);
     expect(await countTokensOfUser(uid)).toBe(2);
+    expect((await postMcp(first.access_token)).status).toBe(200);
+    expect((await requestToken(refreshForm(first.refresh_token))).status).toBe(200);
+  });
+
+  it.each<[string, Record<string, string>, Record<string, string>, number]>([
+    ["a signed client assertion", { client_assertion: "eyJ.e30.sig" }, {}, 400],
+    ["a client secret", { client_secret: "secret" }, {}, 400],
+    ["HTTP Basic credentials", {}, { Authorization: "Basic Y2xpZW50OnNlY3JldA==" }, 401],
+  ])("refuses %s: the only method on offer is none", async (_case, extraForm, headers, status) => {
+    const uid = randomUUID();
+    const { code, verifier } = await approveToCode(uid, "read");
+
+    const response = await fetch(`${server.url}/oauth/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Forwarded-For": nextCallerAddress(),
+        ...headers,
+      },
+      body: new URLSearchParams({ ...codeForm(code, verifier), ...extraForm }),
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: "invalid_client" });
+    expect(await countTokensOfUser(uid)).toBe(0);
+    expect((await requestToken(codeForm(code, verifier))).status).toBe(200);
   });
 
   it.each<[string, Record<string, string>, string]>([
@@ -443,7 +500,7 @@ describe("AC5: refresh token rotation", () => {
     await server.firestore
       .collection("oauthTokens")
       .doc(hashAccessToken(refreshToken))
-      .update({ rotatedAt: new Date(Date.now() - 11_000).toISOString() });
+      .update({ rotatedAt: toPast(11_000) });
   }
 
   it("rotates the pair, and a retired token outside the grace window revokes the connection", async () => {
@@ -611,6 +668,7 @@ describe("access tokens at /mcp", () => {
     expect(afterRevoke.headers.get("www-authenticate")).toContain("resource_metadata=");
     await expectInvalidGrant(await requestToken(refreshForm(tokens.refresh_token)));
     await expect(server.asUid(uid).oauth.listConnections.query()).resolves.toEqual([]);
+    expect(await countTokensOfUser(uid)).toBe(0);
     await expect(
       server.asUid(uid).oauth.revokeConnection.mutate({ id: connection.id }),
     ).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
@@ -670,57 +728,55 @@ describe("access tokens at /mcp", () => {
 });
 
 describe("AC7: a client that fails validation never reaches consent", () => {
-  it.each<[string, AuthorizeParameters, string]>([
-    [
-      "a client_id off the allowlist",
-      { client_id: "https://evil.test/client.json" },
-      "https://evil.test/client.json",
-    ],
-    [
-      "a client document that names another client_id",
-      { client_id: MISLABELLED_CLIENT },
-      MISLABELLED_CLIENT,
-    ],
-    [
-      "a client document that cannot be fetched",
-      { client_id: UNREACHABLE_CLIENT },
-      UNREACHABLE_CLIENT,
-    ],
-    [
-      "a redirect_uri the client never registered",
-      { redirect_uri: "https://evil.test/callback" },
-      CLAUDE_CLIENT,
-    ],
-    [
-      "a look-alike redirect host",
-      { redirect_uri: "https://claude.ai.evil.test/api/mcp/auth_callback" },
-      CLAUDE_CLIENT,
-    ],
-    ["a missing redirect_uri", { redirect_uri: undefined }, CLAUDE_CLIENT],
-  ])("%s gets an error page, no redirect and no stored request", async (_case, change, clientId) => {
-    const state = `rejected-${randomUUID()}`;
-    const response = await authorize({ ...change, state });
-
+  async function expectErrorPage(response: Response, state: string) {
     expect(response.status).toBe(400);
     expect(response.headers.get("location")).toBeNull();
     expect(response.headers.get("content-type")).toContain("text/html");
     expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
-    const page = await response.text();
-    expect(page).not.toContain("evil.test");
-    const stored = await server.firestore
-      .collection("oauthRequests")
-      .where("state", "==", state)
-      .get();
-    expect(stored.size).toBe(0);
-    if (clientId !== CLAUDE_CLIENT) expect(await countRequestsOfClient(clientId)).toBe(0);
+    expect(await response.text()).not.toContain("evil.test");
+    expect(await countRequestsWithState(state)).toBe(0);
+  }
+
+  it.each<[string, AuthorizeParameters]>([
+    ["a client_id off the allowlist", { client_id: "https://evil.test/client.json" }],
+    ["another document on an allowed host", { client_id: "https://claude.ai/oauth/other" }],
+    ["an allowed client_id with a query string", { client_id: `${CLAUDE_CLIENT}?v=2` }],
+    ["a redirect_uri the client never registered", { redirect_uri: "https://evil.test/callback" }],
+    [
+      "a look-alike redirect host",
+      { redirect_uri: "https://claude.ai.evil.test/api/mcp/auth_callback" },
+    ],
+    ["a missing redirect_uri", { redirect_uri: undefined }],
+  ])("%s gets an error page, no redirect and no stored request", async (_case, change) => {
+    const state = `rejected-${randomUUID()}`;
+    await expectErrorPage(await authorize({ ...change, state }), state);
+  });
+
+  it("a client whose document is mislabelled or unreachable gets the same error page", async () => {
+    const faulty = await bootTestServer({
+      fetchClientDocument: async (url) => {
+        if (url.href === CHATGPT_CLIENT) throw new Error("unreachable");
+        return {
+          ...Object(publishedClientDocuments[CLAUDE_CLIENT]),
+          client_id: CLAUDE_CODE_CLIENT,
+        };
+      },
+    });
+    try {
+      for (const clientId of [CLAUDE_CLIENT, CHATGPT_CLIENT]) {
+        const state = `faulty-${randomUUID()}`;
+        await expectErrorPage(await authorize({ client_id: clientId, state }, faulty.url), state);
+      }
+    } finally {
+      await faulty.close();
+    }
   });
 
   it.each<[string, AuthorizeParameters, string]>([
     ["a response type other than code", { response_type: "token" }, "unsupported_response_type"],
     ["no code challenge", { code_challenge: undefined }, "invalid_request"],
     ["the plain challenge method", { code_challenge_method: "plain" }, "invalid_request"],
-    ["no state", { state: undefined }, "invalid_request"],
-    ["no resource", { resource: undefined }, "invalid_target"],
+    ["a state too long to carry", { state: "s".repeat(2049) }, "invalid_request"],
     ["another server's resource", { resource: "https://other.example/mcp" }, "invalid_target"],
   ])("a trusted client sending %s is sent back with the error and the issuer", async (_case, change, error) => {
     const state = `failed-${randomUUID()}`;
@@ -732,11 +788,35 @@ describe("AC7: a client that fails validation never reaches consent", () => {
     expect(location.searchParams.get("error")).toBe(error);
     expect(location.searchParams.get("iss")).toBe(ISSUER);
     expect(location.searchParams.get("state")).toBe("state" in change ? null : state);
-    const stored = await server.firestore
-      .collection("oauthRequests")
-      .where("state", "==", state)
-      .get();
-    expect(stored.size).toBe(0);
+    expect(await countRequestsWithState(state)).toBe(0);
+  });
+});
+
+describe("parameters a client may leave out", () => {
+  it("answers a request that sent no state without one", async () => {
+    const uid = randomUUID();
+    const approved = await approveToCode(uid, "read", { state: undefined });
+    expect(Object.fromEntries(new URL(approved.redirectUrl).searchParams)).toEqual({
+      code: approved.code,
+      iss: ISSUER,
+    });
+
+    const requestId = await startConsent({ state: undefined });
+    const { redirectUrl } = await server.asUid(uid).oauth.deny.mutate({ id: requestId });
+    expect(Object.fromEntries(new URL(redirectUrl).searchParams)).toEqual({
+      error: "access_denied",
+      iss: ISSUER,
+    });
+  });
+
+  it("binds a request that names no resource to this server, the only one there is", async () => {
+    const { code, verifier } = await approveToCode(randomUUID(), "read", { resource: undefined });
+    const { resource: _omitted, ...bareForm } = codeForm(code, verifier);
+
+    const response = await requestToken(bareForm);
+    expect(response.status).toBe(200);
+    const { access_token: accessToken } = (await response.json()) as TokenResponse;
+    expect((await postMcp(accessToken)).status).toBe(200);
   });
 });
 
@@ -765,13 +845,15 @@ describe("consent", () => {
     await server.firestore
       .collection("oauthRequests")
       .doc(expiredId)
-      .update({ expiresAt: new Date(Date.now() - 1000).toISOString() });
-    await expect(owner.oauth.getRequest.query({ id: expiredId })).rejects.toMatchObject({
-      data: { code: "NOT_FOUND" },
-    });
+      .update({ expiresAt: toPast(1000) });
     await expect(owner.oauth.approve.mutate({ id: expiredId, ...approval })).rejects.toMatchObject({
       data: { code: "NOT_FOUND" },
     });
+    await expect(owner.oauth.getRequest.query({ id: expiredId })).rejects.toMatchObject({
+      data: { code: "NOT_FOUND" },
+    });
+    const expiredRef = server.firestore.collection("oauthRequests").doc(expiredId);
+    await vi.waitFor(async () => expect(await exists(expiredRef)).toBe(false));
 
     const requestId = await startConsent();
     await owner.oauth.approve.mutate({ id: requestId, ...approval });
@@ -819,6 +901,7 @@ describe("consent", () => {
         createdAt: nowIso,
         lastUsedAt: null,
         revokedAt: null,
+        purgeAt: null,
       });
     }
     await batch.commit();
@@ -850,33 +933,212 @@ describe("housekeeping", () => {
     expect((await requestToken(refreshForm("vega_ort_unknown"))).status).toBe(400);
   });
 
-  it("removes expired requests, codes and tokens, and keeps live ones", async () => {
-    const { tokens, code } = await connectApp("read");
+  async function seedPurgeableRequest(): Promise<DocumentReference> {
+    const requestRef = server.firestore.collection("oauthRequests").doc(await startConsent());
+    await requestRef.update({ expiresAt: toPast(1000), purgeAt: purgeable() });
+    return requestRef;
+  }
+
+  it("removes rows past their purge time and keeps live ones", async () => {
+    const old = await connectApp("read");
+    const current = await connectApp("read");
     const liveRequestId = await startConsent();
-    const expiredRequestId = await startConsent();
-    const past = new Date(Date.now() - 1000).toISOString();
-    const codeRef = server.firestore.collection("oauthCodes").doc(hashAccessToken(code));
-    const accessRef = server.firestore
-      .collection("oauthTokens")
-      .doc(hashAccessToken(tokens.access_token));
-    const refreshRef = server.firestore
-      .collection("oauthTokens")
-      .doc(hashAccessToken(tokens.refresh_token));
-    const requests = server.firestore.collection("oauthRequests");
+    const expiredRequestRef = await seedPurgeableRequest();
+    const tokens = server.firestore.collection("oauthTokens");
+    const codeRef = server.firestore.collection("oauthCodes").doc(hashAccessToken(old.code));
+    const accessRef = tokens.doc(hashAccessToken(old.tokens.access_token));
+    const refreshRef = tokens.doc(hashAccessToken(old.tokens.refresh_token));
+    const connectionOf = async (uid: string) => {
+      const [connection] = await server.asUid(uid).oauth.listConnections.query();
+      return server.firestore.collection("oauthConnections").doc(connection.id);
+    };
+    const oldConnectionRef = await connectionOf(old.uid);
+    const currentConnectionRef = await connectionOf(current.uid);
     await Promise.all([
-      codeRef.update({ expiresAt: past }),
-      accessRef.update({ expiresAt: past }),
-      requests.doc(expiredRequestId).update({ expiresAt: past }),
+      codeRef.update({ expiresAt: toPast(3_601_000), purgeAt: purgeable() }),
+      accessRef.update({ expiresAt: toPast(1000), purgeAt: purgeable() }),
+      oldConnectionRef.update({
+        revokedAt: toPast(31 * 24 * 60 * 60 * 1000),
+        purgeAt: purgeable(),
+      }),
     ]);
 
-    expect(await removeExpiredOauthRows(server.firestore, Date.now())).toBeGreaterThanOrEqual(3);
+    expect(await removeExpiredOauthRows(server.firestore, Date.now())).toBeGreaterThanOrEqual(4);
 
-    const exists = async (ref: DocumentReference) => (await ref.get()).exists;
-    expect(await exists(codeRef)).toBe(false);
-    expect(await exists(accessRef)).toBe(false);
-    expect(await exists(requests.doc(expiredRequestId))).toBe(false);
-    expect(await exists(refreshRef)).toBe(true);
-    expect(await exists(requests.doc(liveRequestId))).toBe(true);
+    for (const removed of [codeRef, accessRef, expiredRequestRef, oldConnectionRef]) {
+      expect(await exists(removed)).toBe(false);
+    }
+    const requests = server.firestore.collection("oauthRequests");
+    for (const kept of [refreshRef, currentConnectionRef, requests.doc(liveRequestId)]) {
+      expect(await exists(kept)).toBe(true);
+    }
+  });
+
+  it("keeps a revoked connection for 30 days, then lets the sweep take it", async () => {
+    const { uid } = await connectApp("read");
+    const [connection] = await server.asUid(uid).oauth.listConnections.query();
+    await server.asUid(uid).oauth.revokeConnection.mutate({ id: connection.id });
+    const connectionRef = server.firestore.collection("oauthConnections").doc(connection.id);
+    const purgeAt = (await connectionRef.get()).get("purgeAt") as Timestamp;
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    expect(Math.abs(purgeAt.toMillis() - Date.now() - thirtyDaysMs)).toBeLessThan(60_000);
+
+    await removeExpiredOauthRows(server.firestore, Date.now());
+    expect(await exists(connectionRef)).toBe(true);
+    await removeExpiredOauthRows(server.firestore, Date.now() + thirtyDaysMs + 60_000);
+    expect(await exists(connectionRef)).toBe(false);
+  });
+
+  it.each<[string, (baseUrl: string) => Promise<Response>]>([
+    ["an MCP call", (baseUrl) => postMcp(undefined, {}, baseUrl)],
+    [
+      "a token request",
+      (baseUrl) =>
+        fetch(`${baseUrl}/oauth/token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams(refreshForm("vega_ort_unknown")),
+        }),
+    ],
+  ])("sweeps on %s, not only when someone starts a sign-in", async (_case, sendRequest) => {
+    const expiredRequestRef = await seedPurgeableRequest();
+    const fresh = await bootTestServer({ fetchClientDocument: fetchPublishedDocument });
+    try {
+      await sendRequest(fresh.url);
+      await vi.waitFor(async () => expect(await exists(expiredRequestRef)).toBe(false));
+    } finally {
+      await fresh.close();
+    }
+  });
+
+  it("admits only one of two racing requests for the last pending slot", async () => {
+    const requests = server.firestore.collection("oauthRequests");
+    const existing = await requests.orderBy("expiresAt").get();
+    const seed = server.firestore.batch();
+    for (const pending of existing.docs) seed.delete(pending.ref);
+    const waiting = Array.from({ length: PENDING_REQUEST_LIMIT - 1 }, () => requests.doc());
+    const expiryMs = Date.now() + 600_000;
+    for (const requestRef of waiting) {
+      seed.set(requestRef, {
+        expiresAt: new Date(expiryMs).toISOString(),
+        purgeAt: Timestamp.fromMillis(expiryMs),
+      });
+    }
+    await seed.commit();
+
+    const other = await bootTestServer({ fetchClientDocument: fetchPublishedDocument });
+    try {
+      const state = `flood-${randomUUID()}`;
+      const responses = await Promise.all([authorize({ state }), authorize({ state }, other.url)]);
+      expect(responses.map(({ status }) => status)).toEqual([302, 302]);
+      const redirects = responses.map(
+        (response) => new URL(response.headers.get("location") ?? ""),
+      );
+      const refusal = redirects.find(({ origin }) => origin === new URL(CLAUDE_REDIRECT).origin);
+      expect(refusal?.pathname).toBe(new URL(CLAUDE_REDIRECT).pathname);
+      expect(Object.fromEntries(refusal?.searchParams ?? [])).toEqual({
+        error: "temporarily_unavailable",
+        state,
+        iss: ISSUER,
+      });
+      expect(await countRequestsWithState(state)).toBe(1);
+
+      const expired = waiting[0];
+      const expiredAt = toPast(1000);
+      await expired.update({ expiresAt: expiredAt, purgeAt: purgeable() });
+      await startConsent();
+      expect(await exists(expired)).toBe(false);
+      expect((await requests.orderBy("expiresAt").count().get()).data().count).toBe(
+        PENDING_REQUEST_LIMIT,
+      );
+    } finally {
+      await other.close();
+      const pending = await requests.orderBy("expiresAt").get();
+      const clear = server.firestore.batch();
+      for (const row of pending.docs) clear.delete(row.ref);
+      await clear.commit();
+    }
+  });
+
+  it("limits sign-in starts to 10 a minute per caller address", async () => {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      const url = new URL("/oauth/authorize", server.url);
+      url.searchParams.set("client_id", "https://evil.test/client.json");
+      const response = await fetch(url, { headers: { "X-Forwarded-For": "203.0.113.78" } });
+      statuses.push(response.status);
+    }
+    expect(statuses.slice(0, 10).every((status) => status === 400)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+});
+
+describe("the Origin header on /mcp", () => {
+  it("lets a server-to-server call with no Origin through to the token check", async () => {
+    const { tokens } = await connectApp("read");
+    expect((await postMcp()).status).toBe(401);
+    expect((await postMcp(tokens.access_token)).status).toBe(200);
+  });
+
+  it.each([
+    "https://evil.test",
+    "https://claude.ai",
+    "https://chatgpt.com",
+    "null",
+  ])("refuses a call that names %s as its Origin, valid token or not", async (origin) => {
+    const { tokens } = await connectApp("read");
+    const response = await postMcp(tokens.access_token, { Origin: origin });
+    expect(response.status).toBe(403);
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("with OAuth off", () => {
+  let plainServer: TestServer;
+
+  beforeAll(async () => {
+    plainServer = await bootTestServer({ configOverride: { publicBaseUrl: "" } });
+  });
+
+  afterAll(async () => {
+    await plainServer?.close();
+  });
+
+  it.each([
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server",
+    "/oauth/authorize",
+  ])("serves nothing at %s", async (path) => {
+    expect((await fetch(`${plainServer.url}${path}`, { redirect: "manual" })).status).toBe(404);
+  });
+
+  it("has no token endpoint", async () => {
+    const response = await fetch(`${plainServer.url}/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(refreshForm("vega_ort_unknown")),
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("challenges /mcp the way it did before OAuth and still takes a personal token", async () => {
+    const challenge = await postMcp(undefined, {}, plainServer.url);
+    expect(challenge.status).toBe(401);
+    expect(challenge.headers.get("www-authenticate")).toBe('Bearer realm="vega"');
+
+    const personal = await createAccessToken(
+      plainServer.firestore,
+      randomUUID(),
+      { name: "Claude Code", timeZone: "UTC", scope: "read" },
+      new Date().toISOString(),
+    );
+    expect((await postMcp(personal.token, {}, plainServer.url)).status).toBe(200);
+  });
+
+  it("does not accept an OAuth access token another instance issued", async () => {
+    const { tokens } = await connectApp("read");
+    expect((await postMcp(tokens.access_token, {}, plainServer.url)).status).toBe(401);
   });
 });
 

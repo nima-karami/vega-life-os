@@ -3,7 +3,7 @@ import { isSameResource } from "./authorization-server";
 import { isPkceVerifierValid } from "./pkce";
 import {
   isPast,
-  ROTATION_GRACE_MS,
+  REPLAY_GRACE_MS,
   type StoredCode,
   type StoredConnection,
   type StoredToken,
@@ -23,17 +23,16 @@ export type RefreshInput = {
   resource: string | null;
 };
 
-/** `revoke` means the grant was replayed: the whole connection dies with the request. */
-export type CodeVerdict =
+/**
+ * `replay`: the same caller asking again inside the grace window, answered with the pair it
+ * was already given. `revoke`: a grant that came back after the window, which takes the whole
+ * connection down. Neither is reachable without first passing every binding check.
+ */
+export type GrantVerdict =
   | { action: "reject" }
   | { action: "revoke" }
+  | { action: "replay"; scope: AccessTokenScope; seed: string; issuedAtMs: number }
   | { action: "issue"; scope: AccessTokenScope };
-
-export type RefreshVerdict =
-  | { action: "reject" }
-  | { action: "revoke" }
-  | { action: "replay"; scope: AccessTokenScope; seed: string; rotatedAtMs: number }
-  | { action: "rotate"; scope: AccessTokenScope };
 
 const REJECT = { action: "reject" } as const;
 const REVOKE = { action: "revoke" } as const;
@@ -44,6 +43,18 @@ function isLive(connection: StoredConnection | undefined): connection is StoredC
 
 function isResourceMatched(sent: string | null, bound: string): boolean {
   return sent === null || isSameResource(sent, bound);
+}
+
+function judgeSpentGrant(
+  spentAt: string,
+  seed: string | null | undefined,
+  scope: AccessTokenScope,
+  nowMs: number,
+): GrantVerdict {
+  const issuedAtMs = Date.parse(spentAt);
+  const isInsideGrace = nowMs - issuedAtMs <= REPLAY_GRACE_MS;
+  if (!isInsideGrace || !seed) return REVOKE;
+  return { action: "replay", scope, seed, issuedAtMs };
 }
 
 function isCodeBindingMatched(stored: StoredCode, input: CodeExchangeInput): boolean {
@@ -60,10 +71,13 @@ export function judgeCodeExchange(
   connection: StoredConnection | undefined,
   input: CodeExchangeInput,
   nowMs: number,
-): CodeVerdict {
+): GrantVerdict {
   if (!stored || !isLive(connection)) return REJECT;
-  if (stored.usedAt !== null) return REVOKE;
-  if (isPast(stored.expiresAt, nowMs) || !isCodeBindingMatched(stored, input)) return REJECT;
+  if (!isCodeBindingMatched(stored, input)) return REJECT;
+  if (stored.usedAt !== null) {
+    return judgeSpentGrant(stored.usedAt, stored.successorSeed, connection.scope, nowMs);
+  }
+  if (isPast(stored.expiresAt, nowMs)) return REJECT;
   return { action: "issue", scope: connection.scope };
 }
 
@@ -74,29 +88,17 @@ function isRefreshBindingMatched(connection: StoredConnection, input: RefreshInp
   );
 }
 
-function judgeRetiredToken(
-  stored: StoredToken,
-  rotatedAt: string,
-  scope: AccessTokenScope,
-  nowMs: number,
-): RefreshVerdict {
-  const rotatedAtMs = Date.parse(rotatedAt);
-  const isInsideGrace = nowMs - rotatedAtMs <= ROTATION_GRACE_MS;
-  if (!isInsideGrace || stored.successorSeed === null) return REVOKE;
-  return { action: "replay", scope, seed: stored.successorSeed, rotatedAtMs };
-}
-
 export function judgeRefresh(
   stored: StoredToken | undefined,
   connection: StoredConnection | undefined,
   input: RefreshInput,
   nowMs: number,
-): RefreshVerdict {
+): GrantVerdict {
   if (stored?.kind !== "refresh" || !isLive(connection)) return REJECT;
   if (!isRefreshBindingMatched(connection, input)) return REJECT;
   if (stored.rotatedAt !== null) {
-    return judgeRetiredToken(stored, stored.rotatedAt, connection.scope, nowMs);
+    return judgeSpentGrant(stored.rotatedAt, stored.successorSeed, connection.scope, nowMs);
   }
   if (isPast(stored.expiresAt, nowMs)) return REJECT;
-  return { action: "rotate", scope: connection.scope };
+  return { action: "issue", scope: connection.scope };
 }

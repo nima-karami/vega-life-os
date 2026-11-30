@@ -10,6 +10,7 @@ import { handleWebhook, readWebhookHeaders } from "./features/calendar/webhook";
 import { handleMcpRequest, type McpHttpDeps } from "./features/mcp/http-handler";
 import type { AuthorizationServer } from "./features/oauth/authorization-server";
 import type { OauthHttpDeps } from "./features/oauth/authorize";
+import { createExpiredRowSweeper } from "./features/oauth/cleanup";
 import { registerOauthRoutes } from "./features/oauth/http-routes";
 import { getResourceMetadataUrl } from "./features/oauth/metadata";
 import type { CalendarContext, ContextFactory } from "./trpc/context";
@@ -70,25 +71,30 @@ export function buildApp(deps: AppDeps): Hono {
 
   const corsOrigins = readCorsOrigins();
   const { server: authorizationServer, ...oauthDeps } = deps.oauth;
-  if (authorizationServer !== null) {
+  const sweepExpiredRows = authorizationServer
+    ? createExpiredRowSweeper(deps.firestore, oauthDeps.now)
+    : null;
+  if (authorizationServer !== null && sweepExpiredRows !== null) {
     registerOauthRoutes(app, {
       ...oauthDeps,
       firestore: deps.firestore,
       server: authorizationServer,
+      sweepExpiredRows,
     });
   }
   const resourceMetadataUrl = authorizationServer
     ? getResourceMetadataUrl(authorizationServer)
     : undefined;
-  app.all("/mcp", (c) =>
-    handleMcpRequest(c.req.raw, {
+  app.all("/mcp", (c) => {
+    sweepExpiredRows?.();
+    return handleMcpRequest(c.req.raw, {
       ...deps.mcp,
       firestore: deps.firestore,
       calendar: deps.calendar,
       corsOrigins,
       resourceMetadataUrl,
-    }),
-  );
+    });
+  });
 
   app.use(
     "/trpc/*",

@@ -64,7 +64,7 @@ export type BootOptions = {
   verifyOidc?: OidcVerifier;
   webhookUrl?: string;
   now?: () => string;
-  configOverride?: Partial<Pick<ServerConfig, "nodeEnv" | "dbName">>;
+  configOverride?: Partial<Pick<ServerConfig, "nodeEnv" | "dbName" | "publicBaseUrl">>;
   fetchClientDocument?: ClientDocumentFetcher;
   /** Swap in a wrapped Firestore to drive a write failure the emulator will not produce on its own. */
   firestore?: Firestore;
@@ -110,7 +110,6 @@ export async function bootTestServer(options: BootOptions = {}): Promise<TestSer
   };
   const verifyOidc: OidcVerifier = options.verifyOidc ?? (async (token) => token === OIDC_TOKEN);
   const authorizationServer = buildAuthorizationServer(config);
-  if (authorizationServer === null) throw new Error("the test authorization server is invalid");
 
   const deps: AppDeps = {
     createContext: makeCreateContext({
@@ -127,7 +126,9 @@ export async function bootTestServer(options: BootOptions = {}): Promise<TestSer
     mcp: {
       resolveAccessToken: combineAccessTokenResolvers([
         createAccessTokenResolver(firestore),
-        createOauthTokenResolver(firestore, authorizationServer.resource),
+        ...(authorizationServer
+          ? [createOauthTokenResolver(firestore, authorizationServer.resource)]
+          : []),
       ]),
       registrars: options.mcpRegistrars ?? [registerReadTools, registerWriteTools],
       now: () => Date.parse(now()),
