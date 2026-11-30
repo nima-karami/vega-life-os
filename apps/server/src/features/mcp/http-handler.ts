@@ -15,8 +15,17 @@ export type McpHttpDeps = {
   calendar: Pick<CalendarContext, "scheduleReconcile">;
   registrars: readonly ToolRegistrar[];
   corsOrigins: readonly string[];
+  /** Set when OAuth is configured: the 401 then tells a client where sign-in starts. */
+  resourceMetadataUrl?: string;
   now?: () => number;
 };
+
+/** RFC 6750 §3: a refused token is named as the reason; a call with no token gets none. */
+function buildChallenge(resourceMetadataUrl: string | undefined, hasToken: boolean): string {
+  if (resourceMetadataUrl === undefined) return 'Bearer realm="vega"';
+  const reason = hasToken ? 'error="invalid_token", ' : "";
+  return `Bearer ${reason}resource_metadata="${resourceMetadataUrl}", scope="read"`;
+}
 
 export async function handleMcpRequest(request: Request, deps: McpHttpDeps): Promise<Response> {
   if (request.method !== "POST") {
@@ -37,7 +46,7 @@ export async function handleMcpRequest(request: Request, deps: McpHttpDeps): Pro
   if (!grant) {
     return new Response(null, {
       status: 401,
-      headers: { "WWW-Authenticate": 'Bearer realm="vega"' },
+      headers: { "WWW-Authenticate": buildChallenge(deps.resourceMetadataUrl, token !== null) },
     });
   }
 

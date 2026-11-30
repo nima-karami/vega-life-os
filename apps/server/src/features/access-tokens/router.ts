@@ -1,15 +1,7 @@
 import { accessTokenCreateInputSchema, accessTokenRevokeInputSchema } from "@vega/shared";
-import { AppError, toTrpcError } from "../../core/errors";
+import { runWithTrpcErrors } from "../../core/errors";
 import { protectedProcedure, router } from "../../trpc/trpc";
 import { createAccessToken, listAccessTokens, revokeAccessToken } from "./token-store";
-
-async function runWithTrpcErrors<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    throw error instanceof AppError ? toTrpcError(error) : error;
-  }
-}
 
 export const accessTokensRouter = router({
   list: protectedProcedure.query(({ ctx }) => listAccessTokens(ctx.firestore, ctx.uid)),

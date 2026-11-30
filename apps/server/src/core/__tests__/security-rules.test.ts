@@ -43,6 +43,21 @@ describe("firestore.rules — client write lockdown (emulator)", () => {
     expect(snap.data()?.title).toBe("seed");
   });
 
+  it.each([
+    "accessTokens",
+    "oauthRequests",
+    "oauthCodes",
+    "oauthConnections",
+    "oauthTokens",
+  ])("denies a signed-in client any access to %s", async (collection) => {
+    await env.withSecurityRulesDisabled(async (admin) => {
+      await setDoc(doc(admin.firestore(), `${collection}/x`), { uid: "u1" });
+    });
+    const client = env.authenticatedContext("u1").firestore();
+    await assertFails(getDoc(doc(client, `${collection}/x`)));
+    await assertFails(setDoc(doc(client, `${collection}/y`), { uid: "u1" }));
+  });
+
   it("denies reading another user's subtree", async () => {
     const client = env.authenticatedContext("u2").firestore();
     await assertFails(getDoc(doc(client, "users/u1/tasks/x")));

@@ -30,7 +30,7 @@ function toAccessTokenRow(stored: StoredAccessToken): AccessTokenRow {
   };
 }
 
-function assertValidTimeZone(timeZone: string): void {
+export function assertValidTimeZone(timeZone: string): void {
   try {
     new Intl.DateTimeFormat("en-CA", { timeZone });
   } catch {
@@ -38,7 +38,7 @@ function assertValidTimeZone(timeZone: string): void {
   }
 }
 
-function shouldStampLastUsed(lastUsedAt: string | null, nowMs: number): boolean {
+export function shouldStampLastUsed(lastUsedAt: string | null, nowMs: number): boolean {
   return lastUsedAt === null || nowMs - Date.parse(lastUsedAt) > LAST_USED_THROTTLE_MS;
 }
 

@@ -68,6 +68,31 @@ describe("handleMcpRequest", () => {
     expect(response.headers.get("www-authenticate")).toBe('Bearer realm="vega"');
   });
 
+  it("points an unauthenticated client at the resource metadata when OAuth is on", async () => {
+    const resourceMetadataUrl = "https://api.vega.example/.well-known/oauth-protected-resource/mcp";
+    const response = await handleMcpRequest(new Request(url, { method: "POST" }), {
+      ...createDeps(),
+      resourceMetadataUrl,
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${resourceMetadataUrl}", scope="read"`,
+    );
+  });
+
+  it("names a refused token as the reason, so a client knows to refresh or sign in again", async () => {
+    const resourceMetadataUrl = "https://api.vega.example/.well-known/oauth-protected-resource/mcp";
+    const request = new Request(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer revoked" },
+    });
+    const response = await handleMcpRequest(request, { ...createDeps(), resourceMetadataUrl });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe(
+      `Bearer error="invalid_token", resource_metadata="${resourceMetadataUrl}", scope="read"`,
+    );
+  });
+
   it("answers initialization for a valid grant", async () => {
     const request = initializeRequest(
       JSON.stringify({

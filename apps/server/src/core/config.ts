@@ -14,10 +14,13 @@ export type ServerConfig = {
   dbName: string;
   port: number;
   projectId: string;
+  publicBaseUrl: string;
+  webAppUrl: string;
   oauth: OauthConfig;
 };
 
 const DEFAULT_DATABASE = "(default)";
+const DEFAULT_WEB_APP_URL = "https://vega-life-os.web.app";
 
 const nodeEnvSchema = z.enum(["development", "staging", "test", "production"]);
 
@@ -32,6 +35,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     dbName: env.FIRESTORE_DB ?? "",
     port: Number(env.PORT ?? 8080),
     projectId: env.PROJECT_ID ?? env.GOOGLE_CLOUD_PROJECT ?? "vega-life-os",
+    publicBaseUrl: env.PUBLIC_BASE_URL ?? "",
+    webAppUrl: env.WEB_APP_URL ?? DEFAULT_WEB_APP_URL,
     oauth: {
       clientId: env.GOOGLE_OAUTH_CLIENT_ID ?? "",
       clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET ?? "",

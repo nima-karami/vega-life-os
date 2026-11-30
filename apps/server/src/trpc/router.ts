@@ -7,6 +7,7 @@ import { habitsRouter } from "../features/habits/router";
 import { healthRouter } from "../features/health/router";
 import { journalRouter } from "../features/journal/router";
 import { moviesRouter } from "../features/movies/router";
+import { oauthRouter } from "../features/oauth/router";
 import { profileRouter } from "../features/profile/router";
 import { reviewsRouter } from "../features/reviews/router";
 import { tasksRouter } from "../features/tasks/router";
@@ -29,6 +30,7 @@ export const appRouter = router({
   data: dataRouter,
   profile: profileRouter,
   accessTokens: accessTokensRouter,
+  oauth: oauthRouter,
 });
 
 export type AppRouter = typeof appRouter;

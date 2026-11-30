@@ -21,6 +21,14 @@ export function toTrpcError(error: AppError): TRPCError {
   return new TRPCError({ code: error.code, message: error.message });
 }
 
+export async function runWithTrpcErrors<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw error instanceof AppError ? toTrpcError(error) : error;
+  }
+}
+
 export type PartialCommitDetail = {
   /** records covered by the chunks that landed — the client sets its state from exactly these */
   writtenRows: number;
