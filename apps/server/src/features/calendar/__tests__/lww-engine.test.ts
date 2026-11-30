@@ -74,6 +74,32 @@ describe("whole-event LWW pull", () => {
     expect(computePullUpdate(task, timedEvent(), "UTC")).toBeNull();
   });
 
+  it("keeps the task's existing day when a confirmed event has no start", () => {
+    const task = storedTask({ id: "t1", date: "2026-07-20", time: "14:00" });
+    expect(
+      computePullUpdate(
+        task,
+        timedEvent({ start: undefined, updated: "2026-07-13T18:00:00.000Z" }),
+        "UTC",
+      ),
+    ).toBeNull();
+  });
+
+  it("adopts a dated all-day edit without losing the task's day", () => {
+    const task = storedTask({ id: "t1", date: "2026-07-20", time: "14:00" });
+    expect(
+      computePullUpdate(
+        task,
+        timedEvent({ start: { date: "2026-07-21" }, updated: "2026-07-13T18:00:00.000Z" }),
+        "UTC",
+      ),
+    ).toEqual({
+      taskId: "t1",
+      date: "2026-07-21",
+      time: null,
+    });
+  });
+
   it("matches events to tasks by stable key then legacy id", () => {
     const task = storedTask({
       id: "t1",

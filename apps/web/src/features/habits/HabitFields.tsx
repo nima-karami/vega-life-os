@@ -142,7 +142,7 @@ export function HabitFields({ habit }: { habit: Habit }) {
         </ButtonGroup>
         {habit.time == null && (
           <p className="mt-1.5 text-xs text-muted">
-            No set time: tracked in your daily habits, off the calendar.
+            Appears under Anytime on each scheduled day in Today.
           </p>
         )}
       </div>

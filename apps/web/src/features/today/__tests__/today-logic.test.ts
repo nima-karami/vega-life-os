@@ -117,6 +117,7 @@ describe("getTaskDensity()", () => {
     expect(getTaskDensity(task({ kind: "habit", habitId: "h", time: null }))).toBe("compact");
     expect(getTaskDensity(task({ kind: "habit", habitId: "h", time: "08:00" }))).toBe("card");
     expect(getTaskDensity(task({ kind: "oneoff", time: null }))).toBe("card");
+    expect(getTaskDensity(task({ kind: "habit", date: null, time: null }))).toBe("card");
   });
 });
 

@@ -30,10 +30,7 @@ export function getUntimedTasksForDay(tasks: Task[], dayIso: string): Task[] {
   return tasks.filter((t) => t.date === dayIso && isAllDayRowTask(t));
 }
 
-/** Backlog tasks with no date, ordered by their `order` field. */
-export function getUnscheduledTasks(tasks: Task[]): Task[] {
-  return tasks.filter((t) => t.date === null).sort((a, b) => a.order - b.order);
-}
+export { getBacklogTasks as getUnscheduledTasks } from "@vega/shared";
 
 /** One multi-day event drawn as a continuous bar across the visible day columns. */
 export interface SpanBar {

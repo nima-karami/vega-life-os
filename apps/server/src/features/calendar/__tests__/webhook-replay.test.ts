@@ -3,6 +3,8 @@ import { createRepository } from "../../../core/repository";
 import { connectCalendar, isoDaysFromToday, upsertTask } from "../../../test/calendar-fixtures";
 import { bootTestServer, type TestServer } from "../../../test/harness";
 import { registerChannel } from "../channel-registry";
+import { getGoogleEventId } from "../event-map";
+import { runReconcile } from "../reconcile";
 
 const WRITE_CAL = "cal-write-replay";
 const CHANNEL = { id: "chan-replay", token: "tok-replay" };
@@ -66,4 +68,43 @@ describe("webhook replay + out-of-order notifications converge idempotently", ()
     expect(task?.time).toBe("16:00");
     expect(confirmed()).toHaveLength(1);
   });
+});
+
+it("keeps a habit turn on its day after Google echoes VEGA's event deletion", async () => {
+  const initialTime = "09:00";
+  const uid = "u-anytime-echo";
+  const calendarId = "cal-anytime-echo";
+  const id = "t-anytime-echo";
+  const day = isoDaysFromToday(1);
+  const server = await bootTestServer();
+  server.google.emitStrippedCancels();
+  try {
+    await connectCalendar(server, uid, { writeCalendarId: calendarId });
+    const habitTurn = {
+      kind: "habit",
+      habitId: "h-anytime",
+      slotDate: day,
+      date: day,
+      status: "todo",
+    } as const;
+    const timed = await upsertTask(server, uid, id, { ...habitTurn, time: initialTime });
+    const eventId = getGoogleEventId(timed);
+    await runReconcile(server.reconcileDeps, uid);
+    expect(server.google.rawEvents(calendarId)).toContainEqual(
+      expect.objectContaining({ id: eventId, status: "confirmed" }),
+    );
+
+    await upsertTask(server, uid, id, { ...habitTurn, time: null });
+    await runReconcile(server.reconcileDeps, uid);
+    expect(server.google.rawEvents(calendarId)).toContainEqual(
+      expect.objectContaining({ id: eventId, status: "cancelled" }),
+    );
+
+    await upsertTask(server, uid, id, { ...habitTurn, time: null, note: "Keep the day" });
+    await runReconcile(server.reconcileDeps, uid);
+    const task = await createRepository(server.firestore, uid, "tasks").get(id);
+    expect(task).toMatchObject({ ...habitTurn, time: null, note: "Keep the day" });
+  } finally {
+    await server.close();
+  }
 });

@@ -291,7 +291,7 @@ export function CalendarPage() {
 
   // Schedule an existing (unscheduled) task into a slot.
   const scheduleAt = (t: Task, date: string, time: string) => {
-    updateTask(t.id, { date, time, status: "todo" });
+    updateTask(t.id, { date, time });
     pushToast(`Scheduled "${t.title}"`);
     setAnnounce(`Scheduled ${t.title} on ${date}`);
   };
@@ -1112,7 +1112,7 @@ export function CalendarPage() {
   const backlog = useMemo(() => getUnscheduledTasks(tasks), [tasks]);
   // assign a backlog task to a day (non-drag keyboard/menu pathway)
   const scheduleBacklog = (t: Task, dayIso: string) => {
-    updateTask(t.id, { date: dayIso, time: "09:00", status: "todo" });
+    updateTask(t.id, { date: dayIso, time: "09:00" });
     pushToast(`Scheduled "${t.title}"`);
     setAnnounce(`Scheduled ${t.title} on ${dayIso}`);
   };

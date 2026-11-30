@@ -36,6 +36,11 @@ it("anchors a legacy instance before moving it", () => {
     applyTaskPatch({ ...task(), habitId: "h", slotDate: null }, { date: "2026-11-24" }).slotDate,
   ).toBe(today);
 });
+it("keeps an absent slot off a legacy one-off when moving its date", () => {
+  const { slotDate: _unused, ...legacy } = task();
+  expect(applyTaskPatch(legacy, { date: "2026-11-24" })).not.toHaveProperty("slotDate");
+});
+
 it("unschedules completed and pending tasks", () => {
   expect(planTaskEdit({ ...task(), status: "done" }, { date: null }, [], "now")).toMatchObject({
     time: null,
@@ -148,7 +153,14 @@ it("strips instances by their turn, so a missed one carried to today survives", 
   expect(findFutureUndoneInstanceIds(tasks, "h", today)).toEqual(["due", "upcoming"]);
 });
 it("passes a habit edit to its open instances, but not over a field the user changed", () => {
-  const before = { id: "h", name: "Journal", durationMin: 15, valueId: "v", goalId: null };
+  const before = {
+    ...habit(),
+    id: "h",
+    name: "Journal",
+    durationMin: 15,
+    valueId: "v",
+    goalId: null,
+  };
   const after = { ...before, name: "Evening journal", durationMin: 30 };
   const instance = (id: string, over: object) =>
     buildTask({ id, habitId: "h", kind: "habit", title: "Journal", durationMin: 15, ...over }, 0);

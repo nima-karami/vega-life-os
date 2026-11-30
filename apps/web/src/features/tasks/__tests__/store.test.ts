@@ -310,6 +310,20 @@ describe("unscheduleTask", () => {
   });
 });
 
+it("separates clearing a task's time from removing and restoring its day", () => {
+  const day = "2026-06-25";
+  const { get } = makeSlice({
+    tasks: [instance({ kind: "oneoff", habitId: null, date: day, time: "09:00", status: "todo" })],
+  });
+
+  get().updateTask("t1", { time: null });
+  expect(get().tasks[0]).toMatchObject({ date: day, time: null, status: "todo" });
+  get().updateTask("t1", { date: null });
+  expect(get().tasks[0]).toMatchObject({ date: null, time: null, status: "open" });
+  get().moveTask("t1", day);
+  expect(get().tasks[0]).toMatchObject({ date: day, time: null, status: "todo" });
+});
+
 describe("moveTask / setStatus — slot integrity & completion stamp", () => {
   const everyDay = [1, 1, 1, 1, 1, 1, 1];
   const sched = (): Habit => ({

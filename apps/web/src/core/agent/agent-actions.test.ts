@@ -24,7 +24,7 @@ describe("formatAddTaskLabel", () => {
   it("names today, a dated day, or the backlog, with an optional time", () => {
     expect(formatAddTaskLabel("gym", "2026-06-15", null)).toBe('Add task: "gym" · today');
     expect(formatAddTaskLabel("gym", "2026-06-19", "07:30")).toBe('Add task: "gym" · 06-19 07:30');
-    expect(formatAddTaskLabel("gym", null, "07:30")).toBe('Add task: "gym" · backlog 07:30');
+    expect(formatAddTaskLabel("gym", null, "07:30")).toBe('Add task: "gym" · backlog');
     expect(formatAddTaskLabel("gym", undefined, undefined)).toBe('Add task: "gym" · backlog');
   });
 });

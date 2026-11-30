@@ -33,6 +33,24 @@ describe("cancelled-event pull guard (id-equality, not the legacy fallback)", ()
     ]);
   });
 
+  it("keeps the day when Google echoes the removal of an anytime habit's old event", () => {
+    const task = storedTask({
+      kind: "habit",
+      habitId: "h1",
+      slotDate: "2026-07-20",
+      date: "2026-07-20",
+      time: null,
+      status: "todo",
+      fieldUpdatedAt: { time: "2026-07-13T18:00:00.000Z" },
+    });
+    const echo: GEvent = {
+      id: getGoogleEventId(task),
+      status: "cancelled",
+      updated: "2026-07-13T20:00:00.000Z",
+    };
+    expect(computeTaskPull([task], [echo], "UTC")).toEqual([]);
+  });
+
   it("does NOT resurrect-loop: a stripped cancellation for a re-keyed id matches no task", () => {
     const task = storedTask({
       id: "t1",

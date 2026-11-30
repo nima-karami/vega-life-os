@@ -352,6 +352,57 @@ describe("updateHabit — an edit reaches the tasks already made for it", () => 
     expect(new Set(runwayOf(get).map((t) => t.time))).toEqual(new Set(["21:00"]));
   });
 
+  it("keeps dated turns on their days when a timed habit becomes anytime", () => {
+    const today = todayISO();
+    const { get } = makeSlice({
+      tasks: [inst({ id: "carried", date: today, slotDate: shiftISO(today, -1) })],
+    });
+    get().addHabit({ id: "h1", name: "Journal", time: "09:00" });
+    const datesBefore = get()
+      .tasks.map(({ date }) => date)
+      .sort();
+
+    get().updateHabit("h1", { time: null });
+
+    expect(
+      get()
+        .tasks.map(({ date }) => date)
+        .sort(),
+    ).toEqual(datesBefore);
+    expect(get().tasks.every(({ time }) => time === null)).toBe(true);
+    expect(get().tasks.find(({ id }) => id === "carried")).toMatchObject({
+      date: today,
+      slotDate: shiftISO(today, -1),
+      status: "todo",
+    });
+  });
+
+  it("schedules formerly anytime turns while preserving history and per-task overrides", () => {
+    const today = todayISO();
+    const day = shiftISO(today, 1);
+    const { get } = makeSlice({
+      tasks: [
+        inst({ id: "open", date: today, time: null }),
+        inst({ id: "custom", date: day, time: "17:00" }),
+        inst({ id: "done", date: shiftISO(day, 1), time: null, status: "done" }),
+        inst({ id: "skipped", date: shiftISO(day, 2), time: null, status: "skip" }),
+        inst({ id: "undated", date: null, slotDate: shiftISO(day, 3), time: null, status: "open" }),
+      ],
+    });
+    get().addHabit({ id: "h1", name: "Journal", time: null });
+
+    get().updateHabit("h1", { time: "09:00" });
+
+    const timeOf = (id: string) => get().tasks.find((task) => task.id === id)?.time;
+    expect(["open", "custom", "done", "skipped", "undated"].map(timeOf)).toEqual([
+      "09:00",
+      "17:00",
+      null,
+      null,
+      null,
+    ]);
+  });
+
   it("renames the upcoming tasks, and keeps their ids", () => {
     const { get } = makeSlice();
     get().addHabit({ id: "h1", name: "Journal" });
