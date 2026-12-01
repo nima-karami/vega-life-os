@@ -140,7 +140,7 @@ jobs:
         run: npm audit --audit-level=high
       # A docker action: the runner's temp dir is mounted at /github/runner_temp inside it.
       - name: Dependency audit (OSV)
-        uses: google/osv-scanner-action/osv-scanner-action@v2.7.0
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
         continue-on-error: true # the severity judge below decides
         with:
           scan-args: |-
