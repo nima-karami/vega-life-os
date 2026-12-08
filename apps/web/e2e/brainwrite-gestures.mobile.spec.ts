@@ -79,10 +79,9 @@ async function seedDeck(page: Page, { size, mode }: DeckSeed) {
         request.onerror = () => reject(request.error);
       });
       await new Promise<void>((resolve, reject) => {
-        const tx = database.transaction(["cards", "cardPrefs", "mindCards"], "readwrite");
+        const tx = database.transaction(["cards", "cardPrefs"], "readwrite");
         const cards = tx.objectStore("cards");
         cards.clear();
-        tx.objectStore("mindCards").clear();
         for (let n = 1; n <= setup.size; n += 1) {
           cards.put({
             id: `c_e2e_bw_${n}`,

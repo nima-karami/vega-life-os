@@ -16,7 +16,6 @@ function makeClient() {
     },
     books: { list: emptyList },
     movies: { list: emptyList },
-    vocab: { list: emptyList },
     reviews: { list: emptyList },
     journal: { list: emptyList },
     data: {
@@ -29,7 +28,6 @@ function makeClient() {
           tasks: [{ id: "t1" }],
           books: [],
           movies: [],
-          vocab: [],
           reviews: [],
           journal: [],
           calendarEvents: [{ id: "ce1" }],
@@ -76,18 +74,18 @@ describe("TrpcAdapter", () => {
     });
   });
 
-  it("routes router-less collections (mindCards, mindMeta) through the generic data router", async () => {
+  it("routes router-less collections (cards, cardPrefs) through the generic data router", async () => {
     const client = makeClient();
     const adapter = new TrpcAdapter(client as unknown as TrpcClient);
-    await adapter.put("mindCards", asTask("mc1"));
+    await adapter.put("cards", asTask("c1"));
     expect(client.data.upsert.mutate).toHaveBeenCalledWith({
-      collection: "mindCards",
-      record: { id: "mc1" },
+      collection: "cards",
+      record: { id: "c1" },
     });
-    await adapter.remove("mindMeta", "category:life");
+    await adapter.remove("cardPrefs", "feed");
     expect(client.data.remove.mutate).toHaveBeenCalledWith({
-      collection: "mindMeta",
-      id: "category:life",
+      collection: "cardPrefs",
+      id: "feed",
     });
   });
 
@@ -264,8 +262,8 @@ describe("TrpcAdapter", () => {
     await adapter.put("calendarEvents", asTask("ce1"));
     await adapter.remove("tasks", "t1");
     await adapter.remove("calendarEvents", "ce1");
-    await adapter.bulkPut("mindCards", [asTask("m1")]);
-    await adapter.bulkRemove("mindCards", ["m1"]);
+    await adapter.bulkPut("cards", [asTask("c1")]);
+    await adapter.bulkRemove("cards", ["c1"]);
     await adapter.clearAll();
 
     expect(onSyncVersion.mock.calls.map(([version]) => version)).toEqual([
@@ -280,7 +278,7 @@ describe("TrpcAdapter", () => {
 
     await adapter.put("tasks", asTask("t1"));
     await adapter.remove("calendarEvents", "ce1");
-    await adapter.bulkPut("mindCards", [asTask("m1")]);
+    await adapter.bulkPut("cards", [asTask("c1")]);
     await adapter.clearAll();
 
     expect(onSyncVersion).not.toHaveBeenCalled();

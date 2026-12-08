@@ -1,13 +1,11 @@
-import { todayISO, uid } from "@vega/shared";
+import { uid } from "@vega/shared";
 import { savePut, saveRemove } from "@/core/store/persist";
 import type { Slice } from "@/core/store/slice";
-import { stepLeitner } from "@/features/cards/leitner";
-import type { Book, Movie, VocabEntry } from "./model";
+import type { Book, Movie } from "./model";
 
 export interface LibrarySlice {
   books: Book[];
   movies: Movie[];
-  vocab: VocabEntry[];
 
   addBook: (patch?: Partial<Book>) => Book;
   updateBook: (id: string, patch: Partial<Book>) => void;
@@ -16,18 +14,11 @@ export interface LibrarySlice {
   addMovie: (patch?: Partial<Movie>) => Movie;
   updateMovie: (id: string, patch: Partial<Movie>) => void;
   removeMovie: (id: string) => void;
-
-  addVocab: (patch?: Partial<VocabEntry>) => VocabEntry;
-  updateVocab: (id: string, patch: Partial<VocabEntry>) => void;
-  removeVocab: (id: string) => void;
-  /** Leitner review: correct bumps the box, wrong resets to 1 */
-  reviewVocab: (id: string, correct: boolean) => void;
 }
 
 export const createLibrarySlice: Slice<LibrarySlice> = (set, get) => ({
   books: [],
   movies: [],
-  vocab: [],
 
   addBook: (patch = {}) => {
     const book: Book = {
@@ -94,48 +85,5 @@ export const createLibrarySlice: Slice<LibrarySlice> = (set, get) => ({
   removeMovie: (id) => {
     set((s) => ({ movies: s.movies.filter((m) => m.id !== id) }));
     saveRemove("movies", id);
-  },
-
-  addVocab: (patch = {}) => {
-    const entry: VocabEntry = {
-      id: patch.id ?? uid("w_"),
-      term: patch.term ?? "",
-      definition: patch.definition ?? "",
-      example: patch.example ?? "",
-      phonetic: patch.phonetic ?? "",
-      examples: patch.examples ?? [],
-      synonyms: patch.synonyms ?? [],
-      language: patch.language ?? "English",
-      box: patch.box ?? 1,
-      lastReviewed: patch.lastReviewed ?? null,
-      nextDue: patch.nextDue ?? todayISO(),
-      addedAt: patch.addedAt ?? todayISO(),
-    };
-    set((s) => ({ vocab: [...s.vocab, entry] }));
-    savePut("vocab", entry);
-    return entry;
-  },
-  updateVocab: (id, patch) => {
-    let next: VocabEntry | undefined;
-    set((s) => ({
-      vocab: s.vocab.map((w) => {
-        if (w.id !== id) return w;
-        next = { ...w, ...patch, id };
-        return next;
-      }),
-    }));
-    if (next) savePut("vocab", next);
-  },
-  removeVocab: (id) => {
-    set((s) => ({ vocab: s.vocab.filter((w) => w.id !== id) }));
-    saveRemove("vocab", id);
-  },
-  reviewVocab: (id, correct) => {
-    const entry = get().vocab.find((x) => x.id === id);
-    if (!entry) return;
-    const step = stepLeitner(entry.box, correct, todayISO());
-    const next: VocabEntry = { ...entry, ...step };
-    set((s) => ({ vocab: s.vocab.map((x) => (x.id === id ? next : x)) }));
-    savePut("vocab", next);
   },
 });

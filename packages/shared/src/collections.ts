@@ -22,13 +22,10 @@ import {
 import { goalCreateSchema, goalSchema } from "./entities/goal";
 import { habitCreateSchema, habitSchema } from "./entities/habit";
 import { dayEntryCreateSchema, dayEntrySchema } from "./entities/journal";
-import { mindCardCreateSchema, mindCardSchema } from "./entities/mind-card";
-import { mindMetaCreateSchema, mindMetaSchema } from "./entities/mind-meta";
 import { movieCreateSchema, movieSchema } from "./entities/movie";
 import { reviewCreateSchema, reviewSchema } from "./entities/review";
 import { taskCreateSchema, taskSchema } from "./entities/task";
 import { valueCreateSchema, valueSchema } from "./entities/value";
-import { vocabEntryCreateSchema, vocabEntrySchema } from "./entities/vocab";
 
 /** Stored schema per collection — the registry the repository layer keys on. */
 export const schemasByCollection = {
@@ -38,12 +35,9 @@ export const schemasByCollection = {
   tasks: taskSchema,
   books: bookSchema,
   movies: movieSchema,
-  vocab: vocabEntrySchema,
   reviews: reviewSchema,
   journal: dayEntrySchema,
   calendarEvents: calendarEventSchema,
-  mindCards: mindCardSchema,
-  mindMeta: mindMetaSchema,
   financeAccounts: financeAccountSchema,
   financeCategories: financeCategorySchema,
   financeBudgets: financeBudgetSchema,
@@ -63,12 +57,9 @@ export const createSchemasByCollection = {
   tasks: taskCreateSchema,
   books: bookCreateSchema,
   movies: movieCreateSchema,
-  vocab: vocabEntryCreateSchema,
   reviews: reviewCreateSchema,
   journal: dayEntryCreateSchema,
   calendarEvents: calendarEventCreateSchema,
-  mindCards: mindCardCreateSchema,
-  mindMeta: mindMetaCreateSchema,
   financeAccounts: financeAccountCreateSchema,
   financeCategories: financeCategoryCreateSchema,
   financeBudgets: financeBudgetCreateSchema,
@@ -87,12 +78,9 @@ export const COLLECTIONS = [
   "tasks",
   "books",
   "movies",
-  "vocab",
   "reviews",
   "journal",
   "calendarEvents",
-  "mindCards",
-  "mindMeta",
   "financeAccounts",
   "financeCategories",
   "financeBudgets",

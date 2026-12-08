@@ -227,7 +227,6 @@ export function buildCardPrefs(): CardPrefs[] {
       types: [],
       categories: [],
       view: "rows",
-      // The sandbox seeds cards directly; there is nothing for migration v4 to convert here.
       migratedAt: null,
       updatedAt: "",
       fieldUpdatedAt: {},

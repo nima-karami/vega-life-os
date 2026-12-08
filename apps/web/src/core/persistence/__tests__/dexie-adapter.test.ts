@@ -37,12 +37,9 @@ const { fakeDb } = vi.hoisted(() => {
     "tasks",
     "books",
     "movies",
-    "vocab",
     "reviews",
     "journal",
     "calendarEvents",
-    "mindCards",
-    "mindMeta",
     "financeAccounts",
     "financeCategories",
     "financeBudgets",
@@ -65,19 +62,19 @@ describe("DexieAdapter iterates every collection", () => {
     await Promise.all(COLLECTIONS.map((col) => fakeDb[col].clear()));
   });
 
-  it("round-trips a newer collection (mindCards/mindMeta) through loadAll", async () => {
+  it("round-trips a newer collection (cards/cardPrefs) through loadAll", async () => {
     const adapter = new DexieAdapter();
-    await adapter.bulkPut("mindCards", [{ id: "c1" }, { id: "c2" }] as never);
-    await adapter.bulkPut("mindMeta", [{ id: "m1" }] as never);
+    await adapter.bulkPut("cards", [{ id: "c1" }, { id: "c2" }] as never);
+    await adapter.bulkPut("cardPrefs", [{ id: "feed" }] as never);
 
     const loaded = await adapter.loadAll();
-    expect(loaded.mindCards.map((card) => card.id)).toEqual(["c1", "c2"]);
-    expect(loaded.mindMeta.map((meta) => meta.id)).toEqual(["m1"]);
+    expect(loaded.cards.map((card) => card.id)).toEqual(["c1", "c2"]);
+    expect(loaded.cardPrefs.map((prefs) => prefs.id)).toEqual(["feed"]);
 
     await adapter.clearAll();
     const cleared = await adapter.loadAll();
-    expect(cleared.mindCards).toEqual([]);
-    expect(cleared.mindMeta).toEqual([]);
+    expect(cleared.cards).toEqual([]);
+    expect(cleared.cardPrefs).toEqual([]);
   });
 
   it("loadAll returns a key for every registered collection", async () => {
@@ -87,27 +84,27 @@ describe("DexieAdapter iterates every collection", () => {
 
   it("bulkRemove drops every id in one pass and reports what was there", async () => {
     const adapter = new DexieAdapter();
-    await adapter.bulkPut("mindCards", [{ id: "c1" }, { id: "c2" }, { id: "c3" }] as never);
+    await adapter.bulkPut("cards", [{ id: "c1" }, { id: "c2" }, { id: "c3" }] as never);
 
-    expect(await adapter.bulkRemove("mindCards", ["c1", "c3"])).toEqual({
+    expect(await adapter.bulkRemove("cards", ["c1", "c3"])).toEqual({
       removed: 2,
       missing: 0,
       writtenChunks: 1,
     });
-    expect((await adapter.load("mindCards")).map((card) => card.id)).toEqual(["c2"]);
+    expect((await adapter.load("cards")).map((card) => card.id)).toEqual(["c2"]);
   });
 
   it("bulkRemove counts ids that were already gone as missing", async () => {
     const adapter = new DexieAdapter();
-    await adapter.bulkPut("mindCards", [{ id: "c1" }] as never);
+    await adapter.bulkPut("cards", [{ id: "c1" }] as never);
 
-    expect(await adapter.bulkRemove("mindCards", ["c1", "ghost"])).toEqual({
+    expect(await adapter.bulkRemove("cards", ["c1", "ghost"])).toEqual({
       removed: 1,
       missing: 1,
       writtenChunks: 1,
     });
     // Replaying the same removal is a no-op, exactly as it is server-side.
-    expect(await adapter.bulkRemove("mindCards", ["c1", "ghost"])).toEqual({
+    expect(await adapter.bulkRemove("cards", ["c1", "ghost"])).toEqual({
       removed: 0,
       missing: 2,
       writtenChunks: 1,
@@ -116,9 +113,9 @@ describe("DexieAdapter iterates every collection", () => {
 
   it("bulkRemove collapses a duplicated id so it is not counted twice", async () => {
     const adapter = new DexieAdapter();
-    await adapter.bulkPut("mindCards", [{ id: "c1" }] as never);
+    await adapter.bulkPut("cards", [{ id: "c1" }] as never);
 
-    expect(await adapter.bulkRemove("mindCards", ["c1", "c1"])).toEqual({
+    expect(await adapter.bulkRemove("cards", ["c1", "c1"])).toEqual({
       removed: 1,
       missing: 0,
       writtenChunks: 1,

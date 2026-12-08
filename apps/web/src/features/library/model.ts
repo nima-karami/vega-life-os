@@ -1,6 +1,6 @@
 /**
- * Library "collections" — an extensible pattern. Books is built out; Movies and
- * Vocabulary ride the same shape so new collections are cheap to add.
+ * Library "collections" — an extensible pattern. Books is built out; Movies ride the
+ * same shape so new collections are cheap to add.
  */
 
 type BookStatus = "queued" | "reading" | "finished" | "abandoned";
@@ -33,29 +33,4 @@ export interface Movie {
   watchedAt: string | null; // ISO date
   note: string;
   order: number;
-}
-
-export interface VocabEntry {
-  id: string;
-  term: string;
-  definition: string;
-  /** legacy single example — superseded by `examples`, kept inert for old records */
-  example: string;
-  /** American IPA, slash-delimited; "" = unknown */
-  phonetic: string;
-  examples: string[];
-  synonyms: string[];
-  language: string;
-  /** Leitner box 1..5 for spaced repetition */
-  box: number;
-  lastReviewed: string | null; // ISO date
-  nextDue: string | null; // ISO date
-  addedAt: string; // ISO date
-}
-
-// Dexie loads skip schema parsing, so a legacy sandbox record may lack the array.
-export function listVocabExamples(entry: VocabEntry): string[] {
-  const authored = (entry.examples ?? []).filter((example) => example.trim() !== "");
-  if (authored.length > 0) return authored;
-  return entry.example ? [entry.example] : [];
 }

@@ -12,7 +12,6 @@ import { profileRouter } from "../features/profile/router";
 import { reviewsRouter } from "../features/reviews/router";
 import { tasksRouter } from "../features/tasks/router";
 import { valuesRouter } from "../features/values/router";
-import { vocabRouter } from "../features/vocab/router";
 import { router } from "./trpc";
 
 export const appRouter = router({
@@ -24,7 +23,6 @@ export const appRouter = router({
   journal: journalRouter,
   books: booksRouter,
   movies: moviesRouter,
-  vocab: vocabRouter,
   reviews: reviewsRouter,
   calendar: calendarRouter,
   data: dataRouter,

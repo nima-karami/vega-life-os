@@ -1,15 +1,11 @@
 import { COLLECTIONS, type CollectionName } from "@vega/shared";
 import { z } from "zod";
 
-export type McpCollection = Exclude<CollectionName, "mindCards" | "mindMeta">;
+export type McpCollection = CollectionName;
 
-const RETIRED_COLLECTIONS: ReadonlySet<CollectionName> = new Set(["mindCards", "mindMeta"]);
+export const MCP_COLLECTIONS = COLLECTIONS;
 
-export const MCP_COLLECTIONS = COLLECTIONS.filter(
-  (collection): collection is McpCollection => !RETIRED_COLLECTIONS.has(collection),
-);
-
-export const mcpCollectionSchema = z.enum(MCP_COLLECTIONS as [McpCollection, ...McpCollection[]]);
+export const mcpCollectionSchema = z.enum(MCP_COLLECTIONS);
 
 const READ_ONLY_COLLECTIONS: ReadonlySet<McpCollection> = new Set([
   "calendarEvents",
@@ -36,7 +32,6 @@ export const ID_PREFIX: Record<McpCollection, string> = {
   tasks: "t_",
   books: "b_",
   movies: "m_",
-  vocab: "w_",
   reviews: "rv_",
   journal: "day_",
   calendarEvents: "",
@@ -64,7 +59,6 @@ export const COLLECTION_NOTES: Record<McpCollection, string> = {
     "Tasks: one-offs and habit instances (kind 'habit'). Use set_task_status to complete or skip. Clearing date unschedules (status todo becomes open). Change one thing per update_record call: date, habit link, or status.",
   books: "Reading list entries.",
   movies: "Watch list entries.",
-  vocab: "Vocabulary entries with Leitner review state.",
   reviews:
     "Weekly/periodic reviews. One review per periodKey: creating one for an existing period updates it.",
   journal:
