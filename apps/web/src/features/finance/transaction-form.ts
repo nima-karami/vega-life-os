@@ -1,5 +1,5 @@
 import type { FinanceCategory, FinancePayer, FinanceTransaction } from "@vega/shared";
-import { todayISO } from "@vega/shared";
+import { resolveStoredShare, resolveTransactionSharing, todayISO } from "@vega/shared";
 import {
   FULL_SHARE_BPS,
   formatCentsPlain,
@@ -100,8 +100,7 @@ export function readAmountCents(values: TransactionFormValues): number | null {
 
 /** A row that is not shared bears the whole charge — the percent field is dormant, never applied. */
 export function readShareBps(values: TransactionFormValues): number | null {
-  if (!values.isHousehold) return FULL_SHARE_BPS;
-  return parseShareBps(values.sharePercentInput);
+  return resolveStoredShare(values.isHousehold, parseShareBps(values.sharePercentInput));
 }
 
 export const readSpreadMonths = (values: TransactionFormValues): number | null =>
@@ -208,25 +207,34 @@ export function applyMerchantPick(
   };
 }
 
-/** A row the partner paid for is shared by definition — it is the only reason it is on the books. */
 export function applyPayerPick(
   values: TransactionFormValues,
   payer: FinancePayer,
 ): TransactionFormValues {
-  if (payer !== "partner" || values.isHousehold) return { ...values, payer };
-  return { ...applyHouseholdToggle(values, true), payer };
+  return applySharing(values, { payer, isHousehold: values.isHousehold });
 }
 
-/** Turning a row shared offers the even split; a share already set by hand survives the toggle. */
 export function applyHouseholdToggle(
   values: TransactionFormValues,
   isHousehold: boolean,
 ): TransactionFormValues {
-  const isFullShare = parseShareBps(values.sharePercentInput) === FULL_SHARE_BPS;
+  return { ...applySharing(values, { payer: "me", isHousehold }, true), payer: values.payer };
+}
+
+function applySharing(
+  values: TransactionFormValues,
+  choice: { payer: FinancePayer; isHousehold: boolean },
+  offersDefault = !values.isHousehold,
+): TransactionFormValues {
+  const share = parseShareBps(values.sharePercentInput);
+  const next = resolveTransactionSharing({ ...choice, myShareBps: share }, offersDefault);
   return {
     ...values,
-    isHousehold,
+    ...choice,
+    isHousehold: next.isHousehold,
     sharePercentInput:
-      isHousehold && isFullShare ? formatShareBps(HOUSEHOLD_DEFAULT_BPS) : values.sharePercentInput,
+      next.myShareBps === share || next.myShareBps === null
+        ? values.sharePercentInput
+        : formatShareBps(next.myShareBps),
   };
 }

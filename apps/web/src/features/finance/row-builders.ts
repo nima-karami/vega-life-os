@@ -3,7 +3,6 @@ import type {
   FinanceBudget,
   FinanceCategory,
   FinanceImportBatch,
-  FinanceMerchant,
   FinanceSettlement,
   FinanceTransaction,
 } from "@vega/shared";
@@ -53,17 +52,7 @@ export const buildBudget = (patch: Partial<FinanceBudget>): FinanceBudget => {
   };
 };
 
-export const buildMerchant = (patch: Partial<FinanceMerchant>): FinanceMerchant => ({
-  id: patch.id ?? uid("fmer_"),
-  pattern: patch.pattern ?? "",
-  displayName: patch.displayName ?? "",
-  defaultCategoryId: patch.defaultCategoryId ?? null,
-  defaultSpreadMonths: patch.defaultSpreadMonths ?? 1,
-  timesSeen: patch.timesSeen ?? 0,
-  timesShared: patch.timesShared ?? 0,
-  lastSeenAt: patch.lastSeenAt ?? null,
-  ...createRowMeta(),
-});
+export { buildMerchant } from "@vega/shared";
 
 export const buildImportBatch = (patch: Partial<FinanceImportBatch>): FinanceImportBatch => ({
   id: patch.id ?? uid("fbat_"),

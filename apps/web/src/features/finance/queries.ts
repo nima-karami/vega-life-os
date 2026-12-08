@@ -5,6 +5,11 @@ import type {
   FinanceSettlement,
   FinanceTransaction,
 } from "@vega/shared";
+import {
+  computeHouseholdShareCents,
+  computeOutstandingCents,
+  selectSettlementRows,
+} from "@vega/shared";
 import { differenceInCalendarMonths, getDate, getDaysInMonth, parseISO } from "date-fns";
 import {
   addCentsFractions,
@@ -224,17 +229,7 @@ export function computeCashIn(
 
 /** Every household row of the month, whatever the account — a debt is never a personal figure. */
 export const selectHouseholdRows = (book: FinanceBook, month: string) =>
-  book.financeTransactions.filter(
-    (txn) => !txn.isInternal && txn.isHousehold && isInMonth(txn, month),
-  );
-
-function sumTrueShare(rows: FinanceTransaction[]): CentsFraction {
-  let total = ZERO_CENTS;
-  for (const txn of rows) {
-    total = addCentsFractions(total, computeShareFraction(computeBorneCents(txn), txn.myShareBps));
-  }
-  return total;
-}
+  selectSettlementRows(book.financeTransactions, month);
 
 /** The household month, either payer, at full amount — settlement never spreads. */
 export function computeHouseholdTotal(book: FinanceBook, month: string): number {
@@ -245,7 +240,7 @@ export function computeHouseholdTotal(book: FinanceBook, month: string): number 
 
 /** The owner's own share of the household month, whoever paid. */
 export function computeMyTrueShare(book: FinanceBook, month: string): number {
-  return roundToCents(sumTrueShare(selectHouseholdRows(book, month)));
+  return computeHouseholdShareCents(selectHouseholdRows(book, month));
 }
 
 /**
@@ -258,12 +253,10 @@ export function computeMyTrueShare(book: FinanceBook, month: string): number {
  */
 export function computeSettlementBalance(book: FinanceBook, month: string): number {
   const rows = selectHouseholdRows(book, month);
-  let ownerPaid = 0;
-  for (const txn of rows) if (txn.payer === "me") ownerPaid -= txn.amountCents;
   const settlement = book.financeSettlements.find((entry) => entry.month === month);
   const carried = settlement?.carriedDeltaCents ?? 0;
   const paid = settlement?.paidCents ?? 0;
-  return ownerPaid - roundToCents(sumTrueShare(rows)) + carried - paid;
+  return computeOutstandingCents(rows, carried, paid);
 }
 
 export function countElapsedDays(month: string, asOf: Date, daysInMonth: number): number {

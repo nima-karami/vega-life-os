@@ -1,6 +1,6 @@
 import { Button as HeroButton } from "@heroui/react";
 import type { FinanceSettlement, FinanceTransaction } from "@vega/shared";
-import { todayISO } from "@vega/shared";
+import { buildSettlementTransition, selectFreezeAction, todayISO } from "@vega/shared";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useStore } from "@/core/store";
@@ -43,8 +43,6 @@ import {
 } from "./settlement-rows";
 import { useFinanceBook } from "./useFinanceBook";
 
-type FreezeAction = "settle" | "resettle";
-
 /** Rows the payment could have landed as: the owner's own, moving the right way, within three months. */
 function selectPaymentCandidates(
   book: FinanceBook,
@@ -64,19 +62,11 @@ function selectPaymentCandidates(
 }
 
 /** Reopening unlocks the period's rows for editing; the figure it was settled at is kept, not erased. */
-const REOPEN_PATCH = { status: "open" } as const;
 
 const isPeriodOpen = (book: FinanceBook, month: string): boolean => {
   const record = book.financeSettlements.find((entry) => entry.month === month);
   return record === undefined || record.status === "open";
 };
-
-/** An amended period re-freezes at the new figure; an open one freezes for the first time. */
-function selectFreezeAction(figures: SettlementFigures): FreezeAction | null {
-  if (figures.phase === "amended") return "resettle";
-  if (figures.phase === "open" && figures.householdRowCount > 0) return "settle";
-  return null;
-}
 
 export function FinanceSettlementPage() {
   const book = useFinanceBook();
@@ -136,7 +126,10 @@ export function FinanceSettlementPage() {
       for (const write of buildCarryForwardWrites(book, figures))
         writeSettlement(write.month, write.patch);
     } else if (pendingAction === "reopen") {
-      writeSettlement(month, REOPEN_PATCH);
+      writeSettlement(
+        month,
+        buildSettlementTransition("open", figures.currentBalanceCents, todayISO()),
+      );
     } else if (pendingAction !== null) {
       writeSettlement(month, buildSettlePatch(figures, todayISO()));
     }

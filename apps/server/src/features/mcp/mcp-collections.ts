@@ -21,7 +21,11 @@ export function isWritableCollection(collection: McpCollection): boolean {
 }
 
 export function isDeletableCollection(collection: McpCollection): boolean {
-  return isWritableCollection(collection) && collection !== "cardPrefs";
+  return (
+    isWritableCollection(collection) &&
+    collection !== "cardPrefs" &&
+    collection !== "financeAccounts"
+  );
 }
 
 export const PROTECTED_FIELDS: Partial<Record<McpCollection, readonly string[]>> = {
@@ -70,14 +74,17 @@ export const COLLECTION_NOTES: Record<McpCollection, string> = {
   journal:
     "One journal entry per date (YYYY-MM-DD) with gratitude, mood and text. Prefer write_journal; an entry left empty is deleted.",
   calendarEvents: "Read-only mirror of Google Calendar events. VEGA's calendar sync owns writes.",
-  financeAccounts: "Finance accounts.",
+  financeAccounts:
+    "Finance accounts. Omit slug to derive a unique one from displayName. Slugs are fixed at creation. Archive with update_record and set archivedAt.",
   financeCategories:
     "Spending categories. A category still used by a transaction or merchant can't be deleted; deleting an unused one also deletes its budgets (needs confirmCascade).",
   financeBudgets: "Monthly budgets. The id must be '<categoryId>:<YYYY-MM>'.",
   financeMerchants: "Merchants with an optional default category.",
   financeImportBatches: "Read-only record of statement imports. Imports happen in the app.",
-  financeTransactions: "Finance transactions.",
-  financeSettlements: "Monthly settlements. The id must be the month, 'YYYY-MM'.",
+  financeTransactions:
+    "Finance transactions. Assigning a category teaches the merchant default. Partner-paid rows are household expenses.",
+  financeSettlements:
+    "Monthly settlements. The id must be the month, 'YYYY-MM'. Set status to settled to freeze the live balance and date, or open to reopen.",
   cards:
     "Knowledge cards. The category is normalised and fields the card type doesn't use are cleared. hasRecall only applies to quote and fact.",
   cardPrefs:

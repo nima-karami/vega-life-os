@@ -16,6 +16,11 @@ import {
 } from "../mcp-collections";
 import type { McpClock } from "../mcp-context";
 import { getLoaded, type LoadedDataset } from "./dataset-loader";
+import {
+  planFinanceAccountSlug,
+  planSettlementTransition,
+  planTransactionFiling,
+} from "./finance-ops";
 import { GOAL_COLLECTIONS, planCreateGoal, planDeleteGoal, planUpdateGoal } from "./goal-ops";
 import { HABIT_COLLECTIONS, planCreateHabit, planDeleteHabit, planUpdateHabit } from "./habit-ops";
 import { planCreateJournal, planUpdateJournal } from "./journal-ops";
@@ -54,6 +59,8 @@ const RELATED_COLLECTIONS: Partial<Record<McpCollection, readonly CollectionName
   goals: GOAL_COLLECTIONS,
   values: VALUE_COLLECTIONS,
   financeCategories: CATEGORY_COLLECTIONS,
+  financeTransactions: ["financeTransactions", "financeMerchants"],
+  financeSettlements: ["financeSettlements", "financeTransactions"],
 };
 
 export function listRequiredCollections(collection: McpCollection): readonly CollectionName[] {
@@ -157,17 +164,36 @@ function conformRecord(
 function toRecordOutcome(
   collection: McpCollection,
   dataset: LoadedDataset,
-  write: { record: Record<string, unknown> & { id: string }; isNew: boolean },
-  ignoredKeys: string[],
+  write: {
+    record: Record<string, unknown> & { id: string };
+    isNew: boolean;
+    patch: ParsedPatch;
+    clock: McpClock;
+    prior?: Record<string, unknown>;
+  },
 ): PlanOutcome {
   const loaded = getLoaded(dataset, collection);
-  const conformed = toResultRecord(conformRecord(collection, write.record)) as typeof write.record;
-  const put = write.isNew
+  const { record, isNew, patch, clock, prior } = write;
+  const account =
+    collection === "financeAccounts" ? planFinanceAccountSlug(dataset, record, prior) : undefined;
+  const planned =
+    collection === "financeTransactions"
+      ? planTransactionFiling(dataset, record, patch.fields, prior)
+      : collection === "financeSettlements"
+        ? planSettlementTransition(dataset, record, patch.fields, clock, prior)
+        : undefined;
+  const conformed = toResultRecord(
+    conformRecord(collection, planned?.record ?? account?.record ?? record),
+  ) as typeof record;
+  const put = isNew
     ? buildInsert(collection, loaded, conformed)
     : buildUpdate(collection, loaded, conformed);
   return {
-    changeSet: { operations: [put], guards: [] },
-    result: withIgnoredKeys({ record: conformed }, ignoredKeys),
+    changeSet: {
+      operations: [...(planned?.related.operations ?? []), put],
+      guards: planned?.related.guards ?? account?.guards ?? [],
+    },
+    result: withIgnoredKeys({ record: conformed }, patch.ignoredKeys),
     primary: { collection, id: conformed.id },
   };
 }
@@ -177,6 +203,7 @@ function planCreatePlainRecord(
   collection: McpCollection,
   patch: ParsedPatch,
   explicitId: string | undefined,
+  clock: McpClock,
 ): PlanOutcome {
   const loaded = getLoaded(dataset, collection);
   assertNaturalKey(collection, patch.fields, explicitId);
@@ -184,7 +211,7 @@ function planCreatePlainRecord(
   const record: Record<string, unknown> & { id: string } = { ...patch.fields, id };
   if (hasField(collection, "order") && record.order === undefined)
     record.order = loaded.rows.length;
-  return toRecordOutcome(collection, dataset, { record, isNew: true }, patch.ignoredKeys);
+  return toRecordOutcome(collection, dataset, { record, isNew: true, patch, clock });
 }
 
 export function planCreateRecord(
@@ -204,7 +231,7 @@ export function planCreateRecord(
   if (collection === "values") return planCreateValue(dataset, patch, explicitId);
   if (collection === "journal") return planCreateJournal(dataset, patch, explicitId, clock);
   if (collection === "reviews") return planCreateReview(dataset, patch, explicitId, clock);
-  return planCreatePlainRecord(dataset, collection, patch, explicitId);
+  return planCreatePlainRecord(dataset, collection, patch, explicitId, clock);
 }
 
 function planUpdatePlainRecord(
@@ -212,11 +239,18 @@ function planUpdatePlainRecord(
   collection: McpCollection,
   id: string,
   patch: ParsedPatch,
+  clock: McpClock,
 ): PlanOutcome {
   const stored = requireRow(collection, getLoaded(dataset, collection), id);
   const record = { ...stored, ...patch.fields, id };
   assertNaturalKey(collection, record, id);
-  return toRecordOutcome(collection, dataset, { record, isNew: false }, patch.ignoredKeys);
+  return toRecordOutcome(collection, dataset, {
+    record,
+    isNew: false,
+    patch,
+    clock,
+    prior: stored,
+  });
 }
 
 export function planUpdateRecord(
@@ -235,7 +269,7 @@ export function planUpdateRecord(
   if (collection === "values") return planUpdateValue(dataset, id, patch, clock);
   if (collection === "journal") return planUpdateJournal(dataset, id, patch, clock);
   if (collection === "reviews") return planUpdateReview(dataset, id, patch);
-  return planUpdatePlainRecord(dataset, collection, id, patch);
+  return planUpdatePlainRecord(dataset, collection, id, patch, clock);
 }
 
 /** The app refuses a category that history still points at; an unused one takes its budgets along. */
@@ -289,6 +323,11 @@ function planDeletePlainRecord(
 
 export function planDeleteRecord(dataset: LoadedDataset, input: DeleteRecordInput): PlanOutcome {
   const { collection, id, confirmCascade } = input;
+  if (collection === "financeAccounts")
+    throw new ToolError(
+      "BAD_REQUEST",
+      "financeAccounts: archive with update_record by setting archivedAt to the current ISO timestamp",
+    );
   if (!isDeletableCollection(collection))
     throw new ToolError("BAD_REQUEST", `${collection} records can't be deleted here`);
   if (collection === "tasks") return planDeleteTask(dataset, id);
