@@ -68,12 +68,14 @@ describe("agent field formats", () => {
     ["cards", { lastReviewed: "2026-11-31" }],
     ["cards", { reviewCount: 1.5 }],
     ["cards", { reviewCount: -1 }],
+    ["cards", { reviewCount: 9_007_199_254_740_992 }],
     ["cards", { addedAt: "" }],
     ["financeTransactions", { amountCents: 19.99 * 100 }],
     ["financeTransactions", { txnDate: "11/27/2026" }],
     ["financeTransactions", { txnDate: "2026-11-31" }],
     ["financeBudgets", { cents: 10.5 }],
     ["financeBudgets", { cents: -1000 }],
+    ["financeBudgets", { cents: 9_007_199_254_740_992 }],
     ["financeSettlements", { settledAt: "yesterday" }],
     ["financeMerchants", { defaultSpreadMonths: 48 }],
   ] as const)("refuses %s %j", (collection, patch) => {
@@ -103,8 +105,10 @@ describe("agent field formats", () => {
     ["cards", { lastReviewed: null, reviewCount: 0 }],
     ["financeBudgets", { cents: 0 }],
     ["financeBudgets", { cents: 1000 }],
+    ["cards", { reviewCount: Number.MAX_SAFE_INTEGER }],
+    ["financeBudgets", { cents: Number.MAX_SAFE_INTEGER }],
   ] as const)("accepts %s %j", (collection, patch) => {
-    expect(() => parsePatch(collection, patch)).not.toThrow();
+    expect(parsePatch(collection, patch).fields).toEqual(patch);
   });
 
   it("names the expected format in the error", () => {

@@ -51,14 +51,17 @@ const CENTS: FieldFormat = {
   isValid: (value) => Number.isSafeInteger(value),
 };
 
+const isNonNegativeSafeInteger = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
 const BUDGET_CENTS: FieldFormat = {
   label: "a non-negative whole number of cents",
-  isValid: (value) => isIntegerIn(value, 0, Number.MAX_SAFE_INTEGER),
+  isValid: isNonNegativeSafeInteger,
 };
 
 const REVIEW_COUNT: FieldFormat = {
-  label: "a non-negative integer",
-  isValid: (value) => typeof value === "number" && Number.isInteger(value) && value >= 0,
+  label: "a non-negative safe integer",
+  isValid: isNonNegativeSafeInteger,
 };
 
 const DURATION: FieldFormat = {
