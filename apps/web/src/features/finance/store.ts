@@ -7,6 +7,7 @@ import type {
   FinanceSettlement,
   FinanceTransaction,
 } from "@vega/shared";
+import { planMerchantFiling } from "@vega/shared";
 import type { Dataset } from "@/core/persistence";
 import {
   saveBulkPut,
@@ -17,7 +18,6 @@ import {
 } from "@/core/store/persist";
 import type { Slice } from "@/core/store/slice";
 import { selectCategoryReferences } from "./category-references";
-import { normalizeMerchant } from "./import/merchant";
 import {
   buildAccount,
   buildBudget,
@@ -216,36 +216,6 @@ export const createFinanceSlice: Slice<FinanceSlice> = (set, get) => {
     });
   };
 
-  /**
-   * Category corrections teach the merchant — that is what makes week 12 cheaper than week 1, and
-   * an unknown merchant is born at this moment. A share deliberately never writes back: the same
-   * merchant legitimately splits differently within one month.
-   */
-  const teachMerchants = (rows: FinanceTransaction[], categoryId: string) => {
-    const known = new Map(get().financeMerchants.map((merchant) => [merchant.pattern, merchant]));
-    const taught = new Map<string, FinanceMerchant>();
-    const merchantIdByRow = new Map<string, string>();
-
-    for (const row of rows) {
-      const pattern = normalizeMerchant(row.description);
-      const prior = taught.get(pattern) ?? known.get(pattern);
-      const merchant = prior
-        ? { ...prior, defaultCategoryId: categoryId }
-        : buildMerchant({
-            pattern,
-            displayName: pattern,
-            timesSeen: 1,
-            lastSeenAt: row.txnDate,
-            defaultCategoryId: categoryId,
-          });
-      taught.set(pattern, merchant);
-      merchantIdByRow.set(row.id, merchant.id);
-    }
-
-    const priorRows = [...taught.keys()].map((pattern) => known.get(pattern));
-    return { merchants: [...taught.values()], priorRows, merchantIdByRow };
-  };
-
   const fileTransaction = (id: string, patch: Partial<FinanceTransaction>) => {
     const row = get().financeTransactions.find((txn) => txn.id === id);
     if (!row) return;
@@ -253,7 +223,12 @@ export const createFinanceSlice: Slice<FinanceSlice> = (set, get) => {
       transactions.update(id, patch);
       return;
     }
-    const taught = teachMerchants([row], patch.categoryId);
+    const taught = planMerchantFiling(
+      [row],
+      patch.categoryId,
+      get().financeMerchants,
+      buildMerchant,
+    );
     for (const merchant of taught.merchants) merchants.add(merchant);
     transactions.update(id, {
       ...patch,
@@ -272,7 +247,12 @@ export const createFinanceSlice: Slice<FinanceSlice> = (set, get) => {
       );
       return;
     }
-    const taught = teachMerchants(prior, patch.categoryId);
+    const taught = planMerchantFiling(
+      prior,
+      patch.categoryId,
+      get().financeMerchants,
+      buildMerchant,
+    );
     await commitRows("financeMerchants", taught.merchants, taught.priorRows);
     await commitRows(
       "financeTransactions",

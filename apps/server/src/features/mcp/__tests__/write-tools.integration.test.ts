@@ -231,6 +231,7 @@ describe("MCP write tools (SDK client over the emulator)", () => {
       check_in_habit: false,
       set_habit_state: true,
       edit_subgoals: true,
+      rename_card_category: true,
       write_journal: true,
     });
     expect((await reader.listTools()).tools.map((tool) => tool.name)).toEqual(["probe"]);

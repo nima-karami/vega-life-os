@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { planRenameCardCategory } from "../ops/card-category-ops";
 import { createLoadedCollection, type LoadedDataset } from "../ops/dataset-loader";
 import {
   listRequiredCollections,
@@ -419,4 +420,191 @@ describe("generic delete", () => {
       "NOT_FOUND",
     );
   });
+});
+
+describe("finance app parity", () => {
+  const account = { id: "a", slug: "daily", displayName: "Daily" };
+  const txn = {
+    id: "t",
+    description: "Coffee 12345",
+    txnDate: clock.today,
+    payer: "me",
+    isHousehold: false,
+    myShareBps: 10000,
+    amountCents: -2000,
+    categoryId: null,
+    merchantId: null,
+  };
+  const dataset: LoadedDataset = {
+    financeAccounts: loadRows([account]),
+    financeTransactions: loadRows([txn]),
+    financeMerchants: loadRows([]),
+    financeSettlements: loadRows([
+      {
+        id: "2026-11",
+        month: "2026-11",
+        status: "open",
+        settledAt: null,
+        settledBalanceCents: null,
+        carriedDeltaCents: 150,
+      },
+    ]),
+  };
+
+  it("shares an expense moved to the partner by default", () => {
+    const input = {
+      collection: "financeTransactions",
+      id: "t",
+      patch: { payer: "partner" },
+    } as const;
+    expect(planUpdateRecord(dataset, input, clock).result.record).toMatchObject({
+      isHousehold: true,
+      myShareBps: 5000,
+    });
+    expect(
+      planCreateRecord(
+        dataset,
+        {
+          collection: "financeTransactions",
+          record: { id: "t_new", payer: "partner" },
+        },
+        clock,
+      ).result.record,
+    ).toMatchObject({ isHousehold: true, myShareBps: 5000 });
+  });
+
+  it("requires archive instead of account deletion", () => {
+    expectToolError(
+      () =>
+        planDeleteRecord(dataset, {
+          collection: "financeAccounts",
+          id: "a",
+        }),
+      "BAD_REQUEST",
+      "archivedAt",
+    );
+  });
+
+  it("freezes the actual household balance when settling", () => {
+    const outcome = planUpdateRecord(
+      {
+        ...dataset,
+        financeTransactions: loadRows([{ ...txn, isHousehold: true, myShareBps: 5000 }]),
+      },
+      {
+        collection: "financeSettlements",
+        id: "2026-11",
+        patch: { status: "settled" },
+      },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({
+      status: "settled",
+      settledAt: clock.today,
+      settledBalanceCents: 1150,
+    });
+  });
+
+  it("reopens a month without rewriting its frozen snapshot or payment", () => {
+    const record = {
+      id: "2026-11",
+      month: "2026-11",
+      status: "settled",
+      settledAt: "2026-11-19",
+      settledBalanceCents: 600,
+      paidCents: 100,
+    };
+    const outcome = planUpdateRecord(
+      { ...dataset, financeSettlements: loadRows([record]) },
+      {
+        collection: "financeSettlements",
+        id: record.id,
+        patch: { status: "open" },
+      },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({ ...record, status: "open" });
+  });
+
+  it("derives a unique slug and rejects changing or reusing it", () => {
+    expect(
+      planCreateRecord(
+        dataset,
+        {
+          collection: "financeAccounts",
+          record: { displayName: "Daily" },
+        },
+        clock,
+      ).result.record,
+    ).toMatchObject({ slug: "daily-2" });
+    expectToolError(
+      () =>
+        planCreateRecord(
+          dataset,
+          {
+            collection: "financeAccounts",
+            record: { displayName: "Daily", slug: "daily" },
+          },
+          clock,
+        ),
+      "CONFLICT",
+      "slug",
+    );
+    expectToolError(
+      () =>
+        planUpdateRecord(
+          dataset,
+          {
+            collection: "financeAccounts",
+            id: "a",
+            patch: { slug: "new" },
+          },
+          clock,
+        ),
+      "BAD_REQUEST",
+      "slug",
+    );
+  });
+
+  it("teaches the merchant and files the transaction together", () => {
+    const outcome = planUpdateRecord(
+      dataset,
+      {
+        collection: "financeTransactions",
+        id: "t",
+        patch: { categoryId: "food" },
+      },
+      clock,
+    );
+    const merchant = outcome.changeSet.operations.find(
+      (operation) => operation.kind === "put" && operation.collection === "financeMerchants",
+    );
+    expect(merchant).toMatchObject({
+      record: { pattern: "COFFEE", defaultCategoryId: "food", lastSeenAt: txn.txnDate },
+    });
+    if (merchant?.kind !== "put") throw new Error("merchant write is missing");
+    expect(outcome.result.record).toMatchObject({
+      categoryId: "food",
+      merchantId: merchant.record.id,
+    });
+  });
+});
+
+it("renames matching cards and feed preferences in one plan", () => {
+  const outcome = planRenameCardCategory(
+    {
+      cards: loadRows([
+        { id: "c_first", category: "Old" },
+        { id: "c_second", category: "NEW" },
+        { id: "c_other", category: "Other" },
+      ]),
+      cardPrefs: loadRows([{ ...prefs, categories: ["old", "NEW", "Other"] }]),
+    },
+    { from: "old", to: " New " },
+  );
+  expect(outcome.changeSet.operations).toMatchObject([
+    { kind: "put", collection: "cards", record: { id: "c_first", category: "New" } },
+    { kind: "put", collection: "cards", record: { id: "c_second", category: "New" } },
+    { kind: "put", collection: "cardPrefs", record: { categories: ["New", "Other"] } },
+  ]);
 });

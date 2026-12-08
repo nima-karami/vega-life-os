@@ -1,6 +1,6 @@
 import { Button as HeroButton } from "@heroui/react";
 import type { FinanceSettlement, FinanceTransaction } from "@vega/shared";
-import { todayISO } from "@vega/shared";
+import { buildSettlementTransition, todayISO } from "@vega/shared";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useStore } from "@/core/store";
@@ -64,7 +64,6 @@ function selectPaymentCandidates(
 }
 
 /** Reopening unlocks the period's rows for editing; the figure it was settled at is kept, not erased. */
-const REOPEN_PATCH = { status: "open" } as const;
 
 const isPeriodOpen = (book: FinanceBook, month: string): boolean => {
   const record = book.financeSettlements.find((entry) => entry.month === month);
@@ -136,7 +135,10 @@ export function FinanceSettlementPage() {
       for (const write of buildCarryForwardWrites(book, figures))
         writeSettlement(write.month, write.patch);
     } else if (pendingAction === "reopen") {
-      writeSettlement(month, REOPEN_PATCH);
+      writeSettlement(
+        month,
+        buildSettlementTransition("open", figures.currentBalanceCents, todayISO()),
+      );
     } else if (pendingAction !== null) {
       writeSettlement(month, buildSettlePatch(figures, todayISO()));
     }

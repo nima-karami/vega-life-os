@@ -140,7 +140,9 @@ export function describeCollection(collection: McpCollection) {
     io: "input",
     override: ({ path, jsonSchema }) => {
       if (path.length === 0 && Array.isArray(jsonSchema.required)) {
-        jsonSchema.required = jsonSchema.required.filter((key) => key !== "id");
+        jsonSchema.required = jsonSchema.required.filter(
+          (key) => key !== "id" && !(collection === "financeAccounts" && key === "slug"),
+        );
       }
       const isField = path.length === 2 && path[0] === "properties";
       const format = isField ? getFieldFormat(collection, String(path[1])) : undefined;

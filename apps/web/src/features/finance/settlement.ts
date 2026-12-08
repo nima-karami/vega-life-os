@@ -1,4 +1,5 @@
 import type { FinanceSettlement } from "@vega/shared";
+import { buildSettlementTransition } from "@vega/shared";
 import { formatCents } from "./money";
 import { monthOfISO, shiftMonthKey } from "./month-cursor";
 import {
@@ -208,11 +209,8 @@ export function findNextOpenMonth(book: FinanceBook, month: string): string {
 export const buildSettlePatch = (
   figures: SettlementFigures,
   settledAt: string,
-): Partial<FinanceSettlement> => ({
-  status: "settled",
-  settledBalanceCents: figures.currentBalanceCents,
-  settledAt,
-});
+): Partial<FinanceSettlement> =>
+  buildSettlementTransition("settled", figures.currentBalanceCents, settledAt);
 
 /**
  * Carrying the residual forward offsets the month's own carried delta, which lands its live figure

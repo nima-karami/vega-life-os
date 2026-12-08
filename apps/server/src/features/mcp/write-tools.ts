@@ -12,6 +12,7 @@ import { ToolError } from "../../core/tool-error";
 import type { AccessTokenGrant } from "../access-tokens/grant";
 import { mcpCollectionSchema, RECORD_ID_PATTERN } from "./mcp-collections";
 import type { McpClock, McpContext, ToolRegistrar } from "./mcp-context";
+import { planRenameCardCategory } from "./ops/card-category-ops";
 import { type LoadedDataset, loadCollections } from "./ops/dataset-loader";
 import { planEditSubgoals } from "./ops/goal-ops";
 import { HABIT_COLLECTIONS, planCheckInHabit, planSetHabitState } from "./ops/habit-ops";
@@ -280,6 +281,22 @@ function registerGoalAndJournalTools(server: McpServer, context: McpContext): vo
 export const registerWriteTools: ToolRegistrar = (server, context) => {
   if (context.grant.scope !== "write") return;
   registerRecordTools(server, context);
+  server.registerTool(
+    "rename_card_category",
+    {
+      title: "Rename a card category",
+      description:
+        "Rename or merge a category across all matching cards and update the feed's selected categories.",
+      inputSchema: { from: z.string(), to: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    (input) =>
+      runWrite(context, {
+        tool: "rename_card_category",
+        collections: ["cards", "cardPrefs"],
+        plan: (dataset) => planRenameCardCategory(dataset, input),
+      }),
+  );
   registerTaskAndHabitTools(server, context);
   registerGoalAndJournalTools(server, context);
 };
