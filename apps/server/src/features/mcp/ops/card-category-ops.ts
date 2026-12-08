@@ -1,4 +1,8 @@
-import { createSchemasByCollection, planCardCategoryRename } from "@vega/shared";
+import {
+  createSchemasByCollection,
+  normalizeCardSchedule,
+  planCardCategoryRename,
+} from "@vega/shared";
 import { ToolError } from "../../../core/tool-error";
 import { getLoaded, type LoadedDataset } from "./dataset-loader";
 import { buildUpdate, describeAffected, type PlanOutcome, requireRow } from "./plan-support";
@@ -20,7 +24,11 @@ export function planRenameCardCategory(
     );
 
   const operations = rename.ids.map((id) =>
-    buildUpdate("cards", cards, { ...requireRow("cards", cards, id), category: rename.target }),
+    buildUpdate(
+      "cards",
+      cards,
+      normalizeCardSchedule({ ...requireRow("cards", cards, id), category: rename.target }),
+    ),
   );
   const feed = prefs.rows.find((row) => row.id === "feed");
   if (feed) {

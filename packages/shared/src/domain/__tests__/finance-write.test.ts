@@ -4,9 +4,11 @@ import { buildMerchant, planMerchantFiling } from "../finance-filing";
 import {
   buildSettlementTransition,
   computeOutstandingCents,
+  deriveSettlementPhase,
+  selectFreezeAction,
   selectSettlementRows,
 } from "../finance-settlement";
-import { resolveTransactionSharing } from "../finance-sharing";
+import { resolveStoredShare, resolveTransactionSharing } from "../finance-sharing";
 
 describe("shared finance writes", () => {
   it("shares partner spend and offers an even split without overriding a custom share", () => {
@@ -58,4 +60,20 @@ describe("shared finance writes", () => {
     });
     expect(buildSettlementTransition("open", balance, "2026-12-08")).toEqual({ status: "open" });
   });
+});
+
+it("stores full share on personal rows while preserving shared percentages", () => {
+  expect(resolveStoredShare(false, 2500)).toBe(10000);
+  expect(resolveStoredShare(true, 2500)).toBe(2500);
+});
+
+it("offers a freeze only when an open month has rows or its frozen balance was amended", () => {
+  expect(selectFreezeAction({ phase: "open", householdRowCount: 0 })).toBeNull();
+  expect(selectFreezeAction({ phase: "open", householdRowCount: 1 })).toBe("settle");
+  const unchanged = deriveSettlementPhase(true, 0, 100);
+  const paidOff = deriveSettlementPhase(true, 50, 0);
+  const amended = deriveSettlementPhase(true, 50, 100);
+  expect(selectFreezeAction({ phase: unchanged, householdRowCount: 1 })).toBeNull();
+  expect(selectFreezeAction({ phase: paidOff, householdRowCount: 1 })).toBeNull();
+  expect(selectFreezeAction({ phase: amended, householdRowCount: 1 })).toBe("resettle");
 });

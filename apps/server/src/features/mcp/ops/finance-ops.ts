@@ -3,9 +3,12 @@ import {
   buildSettlementTransition,
   computeOutstandingCents,
   deriveAccountSlug,
+  deriveSettlementPhase,
   FULL_SHARE_BPS,
   planMerchantFiling,
+  resolveStoredShare,
   resolveTransactionSharing,
+  selectFreezeAction,
   selectSettlementRows,
   shiftISO,
 } from "@vega/shared";
@@ -53,7 +56,11 @@ export function planTransactionFiling(
     },
     prior?.isHousehold !== true && patch.myShareBps === undefined,
   );
-  const next = { ...record, ...sharing };
+  const next = {
+    ...record,
+    ...sharing,
+    myShareBps: resolveStoredShare(sharing.isHousehold, sharing.myShareBps),
+  };
   const categoryId = patch.categoryId;
   if (typeof categoryId !== "string")
     return { record: next, related: { operations: [], guards: [] } };
@@ -109,34 +116,52 @@ export function planSettlementTransition(
       related,
     };
   }
-  if (patch.status !== "settled") {
-    if ("settledAt" in patch || "settledBalanceCents" in patch) {
-      if (
-        patch.settledAt != null ||
-        patch.settledBalanceCents != null ||
-        prior?.status === "settled"
-      )
-        throw new ToolError(
-          "BAD_REQUEST",
-          "financeSettlements: set status to settled to freeze the balance and date",
-        );
-    }
-    return { record, related };
-  }
+  if (patch.status === "settled") return planSettlementFreeze(dataset, record, clock, prior);
+  if (
+    ("settledAt" in patch || "settledBalanceCents" in patch) &&
+    (patch.settledAt != null || patch.settledBalanceCents != null || prior?.status === "settled")
+  )
+    throw new ToolError(
+      "BAD_REQUEST",
+      "financeSettlements: set status to settled to freeze the balance and date",
+    );
+  return { record, related };
+}
+
+function planSettlementFreeze(
+  dataset: LoadedDataset,
+  record: FinanceRecord,
+  clock: McpClock,
+  prior?: Record<string, unknown>,
+) {
   const month = String(record.month);
   const snapshot = planSettlementSnapshot(dataset, month);
   const rows = selectSettlementRows(snapshot.monthRows, month);
+  const storedSnapshot = readSettlementSnapshot(prior);
   const carried = typeof record.carriedDeltaCents === "number" ? record.carriedDeltaCents : 0;
+  const paid = typeof record.paidCents === "number" ? record.paidCents : 0;
+  const outstanding = computeOutstandingCents(rows, carried, paid);
+  const currentBalance = outstanding + paid;
+  const frozenBalance = storedSnapshot.settledBalanceCents;
+  const phase = deriveSettlementPhase(
+    storedSnapshot.status === "settled" && frozenBalance !== null,
+    frozenBalance === null ? 0 : currentBalance - frozenBalance,
+    outstanding,
+  );
+  const freezeAction = selectFreezeAction({ phase, householdRowCount: rows.length });
+  const transition =
+    freezeAction === null
+      ? storedSnapshot
+      : buildSettlementTransition("settled", currentBalance, clock.today);
+  return { record: { ...record, ...transition }, related: snapshot.related };
+}
+
+function readSettlementSnapshot(prior?: Record<string, unknown>) {
   return {
-    record: {
-      ...record,
-      ...buildSettlementTransition(
-        "settled",
-        computeOutstandingCents(rows, carried, 0),
-        clock.today,
-      ),
-    },
-    related: snapshot.related,
+    status: prior?.status === "settled" ? "settled" : "open",
+    settledAt: typeof prior?.settledAt === "string" ? prior.settledAt : null,
+    settledBalanceCents:
+      typeof prior?.settledBalanceCents === "number" ? prior.settledBalanceCents : null,
   };
 }
 

@@ -16,6 +16,14 @@ const EMPTY_SLOT: Record<SlotId, "" | null | string[]> = {
 
 export const NO_SCHEDULE = { box: null, nextDue: null, lastReviewed: null } as const;
 
+type CardSchedule = Pick<Card, keyof typeof NO_SCHEDULE>;
+
+export function normalizeCardSchedule<Row extends Pick<Card, "type" | "hasRecall"> & CardSchedule>(
+  card: Row,
+): Omit<Row, keyof CardSchedule> & CardSchedule {
+  return isLearnable(card) ? card : { ...card, ...NO_SCHEDULE };
+}
+
 function normalizeList(items: string[]): string[] {
   return items.map((item) => item.trim()).filter((item) => item !== "");
 }
@@ -43,8 +51,7 @@ export function conformCard(card: Card): Card {
   next.examples = normalizeList(next.examples);
   next.synonyms = normalizeSynonyms(next.synonyms);
   next.hasRecall = isRecallPromoted(next);
-  if (!isLearnable(next)) return { ...next, ...NO_SCHEDULE };
-  return next;
+  return normalizeCardSchedule(next);
 }
 
 export function conformCardWrite(card: Card) {

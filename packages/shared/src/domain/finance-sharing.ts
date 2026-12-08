@@ -18,3 +18,10 @@ export function resolveTransactionSharing<Share extends number | null>(
       : input.myShareBps;
   return { isHousehold, myShareBps };
 }
+
+export function resolveStoredShare<Share extends number | null>(
+  isHousehold: boolean,
+  myShareBps: Share,
+) {
+  return isHousehold ? myShareBps : FULL_SHARE_BPS;
+}

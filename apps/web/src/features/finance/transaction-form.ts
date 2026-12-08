@@ -1,5 +1,5 @@
 import type { FinanceCategory, FinancePayer, FinanceTransaction } from "@vega/shared";
-import { resolveTransactionSharing, todayISO } from "@vega/shared";
+import { resolveStoredShare, resolveTransactionSharing, todayISO } from "@vega/shared";
 import {
   FULL_SHARE_BPS,
   formatCentsPlain,
@@ -100,8 +100,7 @@ export function readAmountCents(values: TransactionFormValues): number | null {
 
 /** A row that is not shared bears the whole charge — the percent field is dormant, never applied. */
 export function readShareBps(values: TransactionFormValues): number | null {
-  if (!values.isHousehold) return FULL_SHARE_BPS;
-  return parseShareBps(values.sharePercentInput);
+  return resolveStoredShare(values.isHousehold, parseShareBps(values.sharePercentInput));
 }
 
 export const readSpreadMonths = (values: TransactionFormValues): number | null =>

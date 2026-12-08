@@ -1,1 +1,21 @@
-export * from "@vega/shared";
+export {
+  addCentsFractions,
+  type CentsFraction,
+  computeShareFraction,
+  createCentsFraction,
+  FULL_SHARE_BPS,
+  formatCents,
+  formatCentsPlain,
+  formatShareBps,
+  fromCents,
+  HOUSEHOLD_DEFAULT_BPS,
+  isSpreadMonths,
+  MAX_SPREAD_MONTHS,
+  MIN_SPREAD_MONTHS,
+  parseShareBps,
+  parseSpreadMonths,
+  roundToCents,
+  scaleCentsFraction,
+  subtractCentsFractions,
+  ZERO_CENTS,
+} from "@vega/shared";

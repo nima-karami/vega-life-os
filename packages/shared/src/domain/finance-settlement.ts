@@ -50,3 +50,24 @@ export function buildSettlementTransition(
     ? { status }
     : { status, settledBalanceCents: currentBalanceCents, settledAt: today };
 }
+
+export type SettlementPhase = "open" | "settled" | "amended";
+
+export function deriveSettlementPhase(
+  isFrozen: boolean,
+  differenceCents: number,
+  outstandingCents: number,
+): SettlementPhase {
+  if (!isFrozen) return "open";
+  // A carried-out residual leaves a difference with nothing still owed.
+  return differenceCents !== 0 && outstandingCents !== 0 ? "amended" : "settled";
+}
+
+export function selectFreezeAction(figures: {
+  phase: SettlementPhase;
+  householdRowCount: number;
+}): "settle" | "resettle" | null {
+  if (figures.phase === "amended") return "resettle";
+  if (figures.phase === "open" && figures.householdRowCount > 0) return "settle";
+  return null;
+}

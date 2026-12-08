@@ -1,3 +1,4 @@
+import { createSchemasByCollection } from "@vega/shared";
 import { describe, expect, it } from "vitest";
 import { planRenameCardCategory } from "../ops/card-category-ops";
 import { createLoadedCollection, type LoadedDataset } from "../ops/dataset-loader";
@@ -473,6 +474,19 @@ describe("finance app parity", () => {
     ).toMatchObject({ isHousehold: true, myShareBps: 5000 });
   });
 
+  it("resets a personal row to full share before sharing it again", () => {
+    const shared = { ...txn, isHousehold: true, myShareBps: 2500 };
+    const updateSharing = (row: Record<string, unknown>, isHousehold: boolean) =>
+      planUpdateRecord(
+        { ...dataset, financeTransactions: loadRows([row]) },
+        { collection: "financeTransactions", id: txn.id, patch: { isHousehold } },
+        clock,
+      ).result.record as typeof txn;
+    const personal = updateSharing(shared, false);
+    expect(personal).toMatchObject({ isHousehold: false, myShareBps: 10000 });
+    expect(updateSharing(personal, true)).toMatchObject({ isHousehold: true, myShareBps: 5000 });
+  });
+
   it("requires archive instead of account deletion", () => {
     expectToolError(
       () =>
@@ -502,6 +516,67 @@ describe("finance app parity", () => {
       status: "settled",
       settledAt: clock.today,
       settledBalanceCents: 1150,
+    });
+  });
+
+  it("keeps an empty month open when a freeze is requested", () => {
+    const target = { collection: "financeSettlements", id: "2026-11" } as const;
+    const empty = { ...dataset, financeTransactions: loadRows([]) };
+    const clockedUpdate = planUpdateRecord(
+      empty,
+      { ...target, patch: { status: "settled" } },
+      clock,
+    );
+    const clockedCreate = planCreateRecord(
+      { ...empty, financeSettlements: loadRows([]) },
+      { ...target, record: { month: target.id, status: "settled" } },
+      clock,
+    );
+    for (const outcome of [clockedUpdate, clockedCreate])
+      expect(outcome.result.record).toMatchObject({
+        status: "open",
+        settledAt: null,
+        settledBalanceCents: null,
+      });
+  });
+
+  it.each([
+    { frozen: 1000, paid: 50, expected: 1000, settledAt: "2026-11-19" },
+    { frozen: 900, paid: 1000, expected: 900, settledAt: "2026-11-19" },
+    { frozen: 900, paid: 50, expected: 1000, settledAt: clock.today },
+  ])("only refreshes a genuinely amended snapshot ($frozen frozen, $paid paid)", ({
+    frozen,
+    paid,
+    expected,
+    settledAt,
+  }) => {
+    const outcome = planUpdateRecord(
+      {
+        ...dataset,
+        financeTransactions: loadRows([{ ...txn, isHousehold: true, myShareBps: 5000 }]),
+        financeSettlements: loadRows([
+          {
+            id: "2026-11",
+            month: "2026-11",
+            status: "settled",
+            settledAt: "2026-11-19",
+            settledBalanceCents: frozen,
+            paidCents: paid,
+          },
+        ]),
+      },
+      {
+        collection: "financeSettlements",
+        id: "2026-11",
+        patch: { status: "settled" },
+      },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({
+      status: "settled",
+      settledAt,
+      settledBalanceCents: expected,
+      paidCents: paid,
     });
   });
 
@@ -566,27 +641,63 @@ describe("finance app parity", () => {
     );
   });
 
-  it("teaches the merchant and files the transaction together", () => {
-    const outcome = planUpdateRecord(
-      dataset,
-      {
-        collection: "financeTransactions",
-        id: "t",
-        patch: { categoryId: "food" },
-      },
+  function planCoffeeFiling(merchants: Record<string, unknown>[]) {
+    return planUpdateRecord(
+      { ...dataset, financeMerchants: loadRows(merchants) },
+      { collection: "financeTransactions", id: "t", patch: { categoryId: "food" } },
       clock,
     );
-    const merchant = outcome.changeSet.operations.find(
-      (operation) => operation.kind === "put" && operation.collection === "financeMerchants",
-    );
-    expect(merchant).toMatchObject({
-      record: { pattern: "COFFEE", defaultCategoryId: "food", lastSeenAt: txn.txnDate },
-    });
-    if (merchant?.kind !== "put") throw new Error("merchant write is missing");
-    expect(outcome.result.record).toMatchObject({
-      categoryId: "food",
-      merchantId: merchant.record.id,
-    });
+  }
+
+  it("claims a new merchant pattern and files the linked transaction together", () => {
+    const { changeSet, result } = planCoffeeFiling([]);
+    const [merchant] = changeSet.operations;
+    expect(merchant).toMatchObject({ kind: "put", collection: "financeMerchants" });
+    if (merchant.kind !== "put") throw new Error("merchant write is missing");
+    const { id } = merchant.record;
+    expect(changeSet.operations).toMatchObject([
+      {
+        kind: "put",
+        collection: "financeMerchants",
+        expect: { absent: true },
+        record: { id, pattern: "COFFEE", defaultCategoryId: "food", lastSeenAt: txn.txnDate },
+      },
+      {
+        kind: "put",
+        collection: "financeTransactions",
+        expect: { updateTime: "@t" },
+        record: { id: "t", categoryId: "food", merchantId: id },
+      },
+    ]);
+    expect(changeSet.guards).toEqual([
+      {
+        collection: "financeMerchants",
+        field: "pattern",
+        value: "COFFEE",
+        expectedIds: [id],
+        claimedBy: `financeMerchants/${id}`,
+      },
+    ]);
+    expect(result.record).toMatchObject({ id: "t", categoryId: "food", merchantId: id });
+  });
+
+  it("teaches the existing merchant with its loaded version", () => {
+    const { changeSet } = planCoffeeFiling([{ id: "merchant", pattern: "COFFEE", timesSeen: 3 }]);
+    expect(changeSet.operations).toMatchObject([
+      {
+        kind: "put",
+        collection: "financeMerchants",
+        expect: { updateTime: "@merchant" },
+        record: { id: "merchant", defaultCategoryId: "food", timesSeen: 3 },
+      },
+      {
+        kind: "put",
+        collection: "financeTransactions",
+        expect: { updateTime: "@t" },
+        record: { id: "t", categoryId: "food", merchantId: "merchant" },
+      },
+    ]);
+    expect(changeSet.guards).toEqual([]);
   });
 });
 
@@ -594,8 +705,8 @@ it("renames matching cards and feed preferences in one plan", () => {
   const outcome = planRenameCardCategory(
     {
       cards: loadRows([
-        { id: "c_first", category: "Old" },
-        { id: "c_second", category: "NEW" },
+        { id: "c_first", type: "note", category: "Old" },
+        { id: "c_second", type: "note", category: "NEW" },
         { id: "c_other", category: "Other" },
       ]),
       cardPrefs: loadRows([{ ...prefs, categories: ["old", "NEW", "Other"] }]),
@@ -607,4 +718,37 @@ it("renames matching cards and feed preferences in one plan", () => {
     { kind: "put", collection: "cards", record: { id: "c_second", category: "New" } },
     { kind: "put", collection: "cardPrefs", record: { categories: ["New", "Other"] } },
   ]);
+});
+
+it("normalizes the stored schedule of an unlearnable quote while renaming it", () => {
+  const quote = {
+    id: "c_quote",
+    type: "quote",
+    category: "Old",
+    title: "A quote",
+    body: "As written",
+    hasRecall: false,
+    addedAt: clock.today,
+    box: 2,
+    nextDue: clock.today,
+    lastReviewed: clock.today,
+  };
+  const outcome = planRenameCardCategory(
+    {
+      cards: loadRows([quote]),
+      cardPrefs: loadRows([]),
+    },
+    { from: "Old", to: "New" },
+  );
+  expect(outcome.changeSet.operations).toMatchObject([
+    {
+      kind: "put",
+      collection: "cards",
+      record: { id: quote.id, category: "New", box: null, nextDue: null, lastReviewed: null },
+    },
+  ]);
+  for (const operation of outcome.changeSet.operations) {
+    if (operation.kind === "put")
+      expect(createSchemasByCollection.cards.safeParse(operation.record).success).toBe(true);
+  }
 });
