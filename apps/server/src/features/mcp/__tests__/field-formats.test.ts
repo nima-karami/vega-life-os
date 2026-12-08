@@ -64,11 +64,16 @@ describe("agent field formats", () => {
     ["reviews", { createdAt: "junk" }],
     ["cards", { box: 2.5 }],
     ["cards", { nextDue: "soon" }],
+    ["cards", { lastReviewed: "2026-12-08T12:00:00Z" }],
+    ["cards", { lastReviewed: "2026-11-31" }],
+    ["cards", { reviewCount: 1.5 }],
+    ["cards", { reviewCount: -1 }],
     ["cards", { addedAt: "" }],
     ["financeTransactions", { amountCents: 19.99 * 100 }],
     ["financeTransactions", { txnDate: "11/27/2026" }],
     ["financeTransactions", { txnDate: "2026-11-31" }],
     ["financeBudgets", { cents: 10.5 }],
+    ["financeBudgets", { cents: -1000 }],
     ["financeSettlements", { settledAt: "yesterday" }],
     ["financeMerchants", { defaultSpreadMonths: 48 }],
   ] as const)("refuses %s %j", (collection, patch) => {
@@ -94,6 +99,10 @@ describe("agent field formats", () => {
     ["financeTransactions", { amountCents: -1999, txnDate: "2026-11-27" }],
     ["financeSettlements", { settledAt: "2026-11-27", paidAt: null }],
     ["cards", { box: 3, nextDue: "2026-11-30", addedAt: "2026-11-20" }],
+    ["cards", { lastReviewed: "2026-12-08", reviewCount: 1 }],
+    ["cards", { lastReviewed: null, reviewCount: 0 }],
+    ["financeBudgets", { cents: 0 }],
+    ["financeBudgets", { cents: 1000 }],
   ] as const)("accepts %s %j", (collection, patch) => {
     expect(() => parsePatch(collection, patch)).not.toThrow();
   });

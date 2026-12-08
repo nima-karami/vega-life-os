@@ -66,7 +66,7 @@ export const COLLECTION_NOTES: Record<McpCollection, string> = {
   movies: "Watch list entries.",
   vocab: "Vocabulary entries with Leitner review state.",
   reviews:
-    "Weekly/periodic reviews. One review per periodKey: creating one for an existing period updates it.",
+    "Weekly reviews. The periodKey is the Monday that starts the week (YYYY-MM-DD). Creating a review for an existing week updates it.",
   journal:
     "One journal entry per date (YYYY-MM-DD) with gratitude, mood and text. Prefer write_journal; an entry left empty is deleted.",
   calendarEvents: "Read-only mirror of Google Calendar events. VEGA's calendar sync owns writes.",
@@ -79,7 +79,7 @@ export const COLLECTION_NOTES: Record<McpCollection, string> = {
   financeTransactions: "Finance transactions.",
   financeSettlements: "Monthly settlements. The id must be the month, 'YYYY-MM'.",
   cards:
-    "Knowledge cards. The category is normalised and fields the card type doesn't use are cleared.",
+    "Knowledge cards. The category is normalised and fields the card type doesn't use are cleared. hasRecall only applies to quote and fact.",
   cardPrefs:
     "The single card-feed preferences record, id 'feed'. migratedAt is managed by VEGA and can't be changed; this record can't be deleted.",
 };
