@@ -1,8 +1,10 @@
 import {
   applyTaskPatch,
   type CollectionName,
+  coerceStatus,
   deriveProgress,
   type GoalCreate,
+  getGoalPhase,
   getPresetRange,
   type HabitShape,
   planGoalDetach,
@@ -92,6 +94,7 @@ export function planCreateGoal(
     subgoals: fields.subgoals ?? [],
     order: fields.order ?? goals.rows.length,
   };
+  goal.status = coerceStatus(goal.status, getGoalPhase(goal, clock.today));
   const settled = settleProgress(goal, fields.progress);
   return toGoalOutcome(dataset, { settled, isNew: true, hasLinks: true }, patch.ignoredKeys);
 }
@@ -144,6 +147,8 @@ export function planUpdateGoal(
   const fields = patch.fields as Partial<GoalCreate>;
   assertLinkExists("values", getLoaded(dataset, "values"), "valueId", fields.valueId);
   const next: GoalCreate = { ...goal, ...fields, id };
+  if (next.start !== goal.start || next.end !== goal.end || next.status !== goal.status)
+    next.status = coerceStatus(next.status, getGoalPhase(next, clock.today));
   const settled = settleProgress(next, fields.progress);
   const outcome = toGoalOutcome(
     dataset,

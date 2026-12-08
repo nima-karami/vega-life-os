@@ -1,5 +1,6 @@
 import {
   dowIndex,
+  findDuplicateCanonicalPrompt,
   isValidISODate,
   type ReviewCreate,
   resolveReviewForSave,
@@ -22,11 +23,14 @@ import {
 
 function toReviewOutcome(
   dataset: LoadedDataset,
-  record: Record<string, unknown> & { id: string; periodKey: string },
+  record: ReviewCreate,
   ignoredKeys: string[],
   isNew: boolean,
 ): PlanOutcome {
   const reviews = getLoaded(dataset, "reviews");
+  const duplicate = findDuplicateCanonicalPrompt(record.prompts);
+  if (duplicate !== undefined)
+    throw new ToolError("BAD_REQUEST", `reviews.prompts: answer "${duplicate}" only once`);
   const put = isNew
     ? buildInsert("reviews", reviews, record)
     : buildUpdate("reviews", reviews, record);
