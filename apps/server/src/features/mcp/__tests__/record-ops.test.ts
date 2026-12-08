@@ -202,6 +202,39 @@ describe("generic create", () => {
   });
 });
 
+describe("card recall conformance", () => {
+  const promotedFact = {
+    id: "c_1",
+    type: "fact",
+    category: "Language",
+    title: "saudade",
+    body: "A deep longing for something absent.",
+    hasRecall: true,
+    addedAt: "2026-11-20",
+    box: null,
+    lastReviewed: null,
+    nextDue: null,
+  };
+
+  it("clears recall when a promoted fact becomes vocabulary", () => {
+    const outcome = planUpdateRecord(
+      { cards: loadRows([promotedFact]) },
+      { collection: "cards", id: promotedFact.id, patch: { type: "vocabulary" } },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({ type: "vocabulary", hasRecall: false });
+  });
+
+  it("clears stray recall when creating a vocabulary card", () => {
+    const outcome = planCreateRecord(
+      { cards: loadRows([]) },
+      { collection: "cards", record: { ...promotedFact, type: "vocabulary" } },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({ type: "vocabulary", hasRecall: false });
+  });
+});
+
 describe("card review schedule", () => {
   it("refuses a card in a box with no due date, which would never come due", () => {
     expect(() =>

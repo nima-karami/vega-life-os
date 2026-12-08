@@ -2,6 +2,7 @@ import {
   CARD_TYPES,
   type Card,
   hasReveal,
+  isRecallPromoted,
   type SignatureId,
   type SlotId,
   signatureOf,
@@ -183,7 +184,8 @@ export function composeFace(
   const category = card.category.trim();
   const tag = sampleSlots === undefined ? NO_SAMPLE : buildSampleTag(sampleSlots);
 
-  const foldsToTitle = card.hasRecall || TITLE_ONLY_SIGNATURES.includes(signature);
+  const isPromoted = isRecallPromoted(card);
+  const foldsToTitle = isPromoted || TITLE_ONLY_SIGNATURES.includes(signature);
   if (side === "face" && foldsToTitle) {
     return {
       signature: "title-body",
@@ -194,7 +196,7 @@ export function composeFace(
     };
   }
 
-  const showsReveal = side === "reveal" && !card.hasRecall;
+  const showsReveal = side === "reveal" && !isPromoted;
   const blocks = showsReveal
     ? composeSignatureReveal(card, signature, tag)
     : composeSignatureFace(card, signature, tag);

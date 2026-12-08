@@ -1,5 +1,5 @@
 import type { Card } from "../entities/card";
-import { isLearnable } from "../entities/card-rules";
+import { isLearnable, isRecallPromoted } from "../entities/card-rules";
 import { CARD_TYPES, type SlotId } from "../entities/card-types";
 export const normalizeCategory = (raw: string) => raw.trim();
 const EMPTY_SLOT: Record<SlotId, "" | null | string[]> = {
@@ -26,6 +26,7 @@ export function conformCard(card: Card): Card {
       ? []
       : EMPTY_SLOT[slot];
   }
+  next.hasRecall = isRecallPromoted(next);
   if (!isLearnable(next)) return { ...next, ...NO_SCHEDULE };
   return next;
 }
