@@ -5,6 +5,8 @@ import type { Task } from "@/features/tasks/model";
 import type { Value } from "@/features/values/model";
 import type { Goal } from "./model";
 
+export { type GoalPhase, getGoalPhase } from "@vega/shared";
+
 export const getGoalsForValue = (goals: Goal[], valueId: string) =>
   goals.filter((g) => g.valueId === valueId).sort((a, b) => a.order - b.order);
 
@@ -17,15 +19,6 @@ export const getHabitsForGoal = (habits: Habit[], goalId: string) =>
 
 export const getTasksForGoal = (tasks: Task[], goalId: string) =>
   tasks.filter((t) => t.goalId === goalId);
-
-export type GoalPhase = "upcoming" | "current" | "ended";
-
-/** Where the goal sits relative to today: not yet started, in window, or past. */
-export function getGoalPhase(goal: Goal, today: string = todayISO()): GoalPhase {
-  if (today < goal.start) return "upcoming";
-  if (today > goal.end) return "ended";
-  return "current";
-}
 
 /** 0..1 fraction of the goal's window elapsed (for pace vs. progress). */
 export function computeGoalTimeElapsed(goal: Goal, today: string = todayISO()): number {

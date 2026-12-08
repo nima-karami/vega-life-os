@@ -1,4 +1,4 @@
-import { type Card, isLearnable } from "@vega/shared";
+import { type Card, isLearnable, normalizeCardSchedule } from "@vega/shared";
 import type { Dataset } from "@/core/persistence";
 import { saveBulkPut, saveBulkRemove, type WriteRollback } from "@/core/store/persist";
 import type { Slice } from "@/core/store/slice";
@@ -19,10 +19,6 @@ export interface CardsBulkSlice {
 }
 
 const EMPTY_RESULT: CardsBulkResult = { priorCards: [], failedIds: [], skippedIds: [] };
-
-/** The same clearing updateCard applies — a row that cannot be learned holds no schedule. */
-const normalizeLearning = (card: Card): Card =>
-  isLearnable(card) ? card : { ...card, box: null, nextDue: null, lastReviewed: null };
 
 const selectCards = (cards: Card[], ids: string[]): Card[] => {
   const byId = new Map(cards.map((card) => [card.id, card]));
@@ -64,7 +60,9 @@ export const createCardsBulkSlice: Slice<CardsBulkSlice> = (set, get) => {
       const priorCards = targets.filter((card) => !skipped.has(card.id));
       if (priorCards.length === 0) return { priorCards: [], failedIds: [], skippedIds };
 
-      const next = priorCards.map((card) => normalizeLearning({ ...card, ...patch, id: card.id }));
+      const next = priorCards.map((card) =>
+        normalizeCardSchedule({ ...card, ...patch, id: card.id }),
+      );
       const failedIds = await commitRows(
         next,
         priorCards.map((prior) => ({ kind: "update", prior })),

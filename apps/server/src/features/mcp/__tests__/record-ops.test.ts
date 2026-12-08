@@ -1,4 +1,6 @@
+import { createSchemasByCollection } from "@vega/shared";
 import { describe, expect, it } from "vitest";
+import { planRenameCardCategory } from "../ops/card-category-ops";
 import { createLoadedCollection, type LoadedDataset } from "../ops/dataset-loader";
 import {
   listRequiredCollections,
@@ -202,6 +204,68 @@ describe("generic create", () => {
   });
 });
 
+describe("card recall conformance", () => {
+  const promotedFact = {
+    id: "c_1",
+    type: "fact",
+    category: "Language",
+    title: "saudade",
+    body: "A deep longing for something absent.",
+    hasRecall: true,
+    addedAt: "2026-11-20",
+    box: null,
+    lastReviewed: null,
+    nextDue: null,
+  };
+
+  it("clears recall when a promoted fact becomes vocabulary", () => {
+    const outcome = planUpdateRecord(
+      { cards: loadRows([promotedFact]) },
+      { collection: "cards", id: promotedFact.id, patch: { type: "vocabulary" } },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({ type: "vocabulary", hasRecall: false });
+  });
+
+  it("clears stray recall when creating a vocabulary card", () => {
+    const outcome = planCreateRecord(
+      { cards: loadRows([]) },
+      { collection: "cards", record: { ...promotedFact, type: "vocabulary" } },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({ type: "vocabulary", hasRecall: false });
+  });
+});
+
+describe("card list conformance", () => {
+  it("normalises vocabulary lists in the planned update", () => {
+    const vocabulary = {
+      id: "c_1",
+      type: "vocabulary",
+      category: "Language",
+      title: "saudade",
+      body: "A deep longing for something absent.",
+      addedAt: "2026-11-20",
+      box: null,
+      lastReviewed: null,
+      nextDue: null,
+    };
+    const outcome = planUpdateRecord(
+      { cards: loadRows([vocabulary]) },
+      {
+        collection: "cards",
+        id: vocabulary.id,
+        patch: { examples: ["  ", "usable"], synonyms: ["same", "Same"] },
+      },
+      clock,
+    );
+
+    expect(outcome.changeSet.operations).toMatchObject([
+      { kind: "put", collection: "cards", record: { examples: ["usable"], synonyms: ["same"] } },
+    ]);
+  });
+});
+
 describe("card review schedule", () => {
   it("refuses a card in a box with no due date, which would never come due", () => {
     expect(() =>
@@ -357,4 +421,334 @@ describe("generic delete", () => {
       "NOT_FOUND",
     );
   });
+});
+
+describe("finance app parity", () => {
+  const account = { id: "a", slug: "daily", displayName: "Daily" };
+  const txn = {
+    id: "t",
+    description: "Coffee 12345",
+    txnDate: clock.today,
+    payer: "me",
+    isHousehold: false,
+    myShareBps: 10000,
+    amountCents: -2000,
+    categoryId: null,
+    merchantId: null,
+  };
+  const dataset: LoadedDataset = {
+    financeAccounts: loadRows([account]),
+    financeTransactions: loadRows([txn]),
+    financeMerchants: loadRows([]),
+    financeSettlements: loadRows([
+      {
+        id: "2026-11",
+        month: "2026-11",
+        status: "open",
+        settledAt: null,
+        settledBalanceCents: null,
+        carriedDeltaCents: 150,
+      },
+    ]),
+  };
+
+  it("shares an expense moved to the partner by default", () => {
+    const input = {
+      collection: "financeTransactions",
+      id: "t",
+      patch: { payer: "partner" },
+    } as const;
+    expect(planUpdateRecord(dataset, input, clock).result.record).toMatchObject({
+      isHousehold: true,
+      myShareBps: 5000,
+    });
+    expect(
+      planCreateRecord(
+        dataset,
+        {
+          collection: "financeTransactions",
+          record: { id: "t_new", payer: "partner" },
+        },
+        clock,
+      ).result.record,
+    ).toMatchObject({ isHousehold: true, myShareBps: 5000 });
+  });
+
+  it("resets a personal row to full share before sharing it again", () => {
+    const shared = { ...txn, isHousehold: true, myShareBps: 2500 };
+    const updateSharing = (row: Record<string, unknown>, isHousehold: boolean) =>
+      planUpdateRecord(
+        { ...dataset, financeTransactions: loadRows([row]) },
+        { collection: "financeTransactions", id: txn.id, patch: { isHousehold } },
+        clock,
+      ).result.record as typeof txn;
+    const personal = updateSharing(shared, false);
+    expect(personal).toMatchObject({ isHousehold: false, myShareBps: 10000 });
+    expect(updateSharing(personal, true)).toMatchObject({ isHousehold: true, myShareBps: 5000 });
+  });
+
+  it("requires archive instead of account deletion", () => {
+    expectToolError(
+      () =>
+        planDeleteRecord(dataset, {
+          collection: "financeAccounts",
+          id: "a",
+        }),
+      "BAD_REQUEST",
+      "archivedAt",
+    );
+  });
+
+  it("freezes the actual household balance when settling", () => {
+    const outcome = planUpdateRecord(
+      {
+        ...dataset,
+        financeTransactions: loadRows([{ ...txn, isHousehold: true, myShareBps: 5000 }]),
+      },
+      {
+        collection: "financeSettlements",
+        id: "2026-11",
+        patch: { status: "settled" },
+      },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({
+      status: "settled",
+      settledAt: clock.today,
+      settledBalanceCents: 1150,
+    });
+  });
+
+  it("keeps an empty month open when a freeze is requested", () => {
+    const target = { collection: "financeSettlements", id: "2026-11" } as const;
+    const empty = { ...dataset, financeTransactions: loadRows([]) };
+    const clockedUpdate = planUpdateRecord(
+      empty,
+      { ...target, patch: { status: "settled" } },
+      clock,
+    );
+    const clockedCreate = planCreateRecord(
+      { ...empty, financeSettlements: loadRows([]) },
+      { ...target, record: { month: target.id, status: "settled" } },
+      clock,
+    );
+    for (const outcome of [clockedUpdate, clockedCreate])
+      expect(outcome.result.record).toMatchObject({
+        status: "open",
+        settledAt: null,
+        settledBalanceCents: null,
+      });
+  });
+
+  it.each([
+    { frozen: 1000, paid: 50, expected: 1000, settledAt: "2026-11-19" },
+    { frozen: 900, paid: 1000, expected: 900, settledAt: "2026-11-19" },
+    { frozen: 900, paid: 50, expected: 1000, settledAt: clock.today },
+  ])("only refreshes a genuinely amended snapshot ($frozen frozen, $paid paid)", ({
+    frozen,
+    paid,
+    expected,
+    settledAt,
+  }) => {
+    const outcome = planUpdateRecord(
+      {
+        ...dataset,
+        financeTransactions: loadRows([{ ...txn, isHousehold: true, myShareBps: 5000 }]),
+        financeSettlements: loadRows([
+          {
+            id: "2026-11",
+            month: "2026-11",
+            status: "settled",
+            settledAt: "2026-11-19",
+            settledBalanceCents: frozen,
+            paidCents: paid,
+          },
+        ]),
+      },
+      {
+        collection: "financeSettlements",
+        id: "2026-11",
+        patch: { status: "settled" },
+      },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({
+      status: "settled",
+      settledAt,
+      settledBalanceCents: expected,
+      paidCents: paid,
+    });
+  });
+
+  it("reopens a month without rewriting its frozen snapshot or payment", () => {
+    const record = {
+      id: "2026-11",
+      month: "2026-11",
+      status: "settled",
+      settledAt: "2026-11-19",
+      settledBalanceCents: 600,
+      paidCents: 100,
+    };
+    const outcome = planUpdateRecord(
+      { ...dataset, financeSettlements: loadRows([record]) },
+      {
+        collection: "financeSettlements",
+        id: record.id,
+        patch: { status: "open" },
+      },
+      clock,
+    );
+    expect(outcome.result.record).toMatchObject({ ...record, status: "open" });
+  });
+
+  it("derives a unique slug and rejects changing or reusing it", () => {
+    expect(
+      planCreateRecord(
+        dataset,
+        {
+          collection: "financeAccounts",
+          record: { displayName: "Daily" },
+        },
+        clock,
+      ).result.record,
+    ).toMatchObject({ slug: "daily-2" });
+    expectToolError(
+      () =>
+        planCreateRecord(
+          dataset,
+          {
+            collection: "financeAccounts",
+            record: { displayName: "Daily", slug: "daily" },
+          },
+          clock,
+        ),
+      "CONFLICT",
+      "slug",
+    );
+    expectToolError(
+      () =>
+        planUpdateRecord(
+          dataset,
+          {
+            collection: "financeAccounts",
+            id: "a",
+            patch: { slug: "new" },
+          },
+          clock,
+        ),
+      "BAD_REQUEST",
+      "slug",
+    );
+  });
+
+  function planCoffeeFiling(merchants: Record<string, unknown>[]) {
+    return planUpdateRecord(
+      { ...dataset, financeMerchants: loadRows(merchants) },
+      { collection: "financeTransactions", id: "t", patch: { categoryId: "food" } },
+      clock,
+    );
+  }
+
+  it("claims a new merchant pattern and files the linked transaction together", () => {
+    const { changeSet, result } = planCoffeeFiling([]);
+    const [merchant] = changeSet.operations;
+    expect(merchant).toMatchObject({ kind: "put", collection: "financeMerchants" });
+    if (merchant.kind !== "put") throw new Error("merchant write is missing");
+    const { id } = merchant.record;
+    expect(changeSet.operations).toMatchObject([
+      {
+        kind: "put",
+        collection: "financeMerchants",
+        expect: { absent: true },
+        record: { id, pattern: "COFFEE", defaultCategoryId: "food", lastSeenAt: txn.txnDate },
+      },
+      {
+        kind: "put",
+        collection: "financeTransactions",
+        expect: { updateTime: "@t" },
+        record: { id: "t", categoryId: "food", merchantId: id },
+      },
+    ]);
+    expect(changeSet.guards).toEqual([
+      {
+        collection: "financeMerchants",
+        field: "pattern",
+        value: "COFFEE",
+        expectedIds: [id],
+        claimedBy: `financeMerchants/${id}`,
+      },
+    ]);
+    expect(result.record).toMatchObject({ id: "t", categoryId: "food", merchantId: id });
+  });
+
+  it("teaches the existing merchant with its loaded version", () => {
+    const { changeSet } = planCoffeeFiling([{ id: "merchant", pattern: "COFFEE", timesSeen: 3 }]);
+    expect(changeSet.operations).toMatchObject([
+      {
+        kind: "put",
+        collection: "financeMerchants",
+        expect: { updateTime: "@merchant" },
+        record: { id: "merchant", defaultCategoryId: "food", timesSeen: 3 },
+      },
+      {
+        kind: "put",
+        collection: "financeTransactions",
+        expect: { updateTime: "@t" },
+        record: { id: "t", categoryId: "food", merchantId: "merchant" },
+      },
+    ]);
+    expect(changeSet.guards).toEqual([]);
+  });
+});
+
+it("renames matching cards and feed preferences in one plan", () => {
+  const outcome = planRenameCardCategory(
+    {
+      cards: loadRows([
+        { id: "c_first", type: "note", category: "Old" },
+        { id: "c_second", type: "note", category: "NEW" },
+        { id: "c_other", category: "Other" },
+      ]),
+      cardPrefs: loadRows([{ ...prefs, categories: ["old", "NEW", "Other"] }]),
+    },
+    { from: "old", to: " New " },
+  );
+  expect(outcome.changeSet.operations).toMatchObject([
+    { kind: "put", collection: "cards", record: { id: "c_first", category: "New" } },
+    { kind: "put", collection: "cards", record: { id: "c_second", category: "New" } },
+    { kind: "put", collection: "cardPrefs", record: { categories: ["New", "Other"] } },
+  ]);
+});
+
+it("normalizes the stored schedule of an unlearnable quote while renaming it", () => {
+  const quote = {
+    id: "c_quote",
+    type: "quote",
+    category: "Old",
+    title: "A quote",
+    body: "As written",
+    hasRecall: false,
+    addedAt: clock.today,
+    box: 2,
+    nextDue: clock.today,
+    lastReviewed: clock.today,
+  };
+  const outcome = planRenameCardCategory(
+    {
+      cards: loadRows([quote]),
+      cardPrefs: loadRows([]),
+    },
+    { from: "Old", to: "New" },
+  );
+  expect(outcome.changeSet.operations).toMatchObject([
+    {
+      kind: "put",
+      collection: "cards",
+      record: { id: quote.id, category: "New", box: null, nextDue: null, lastReviewed: null },
+    },
+  ]);
+  for (const operation of outcome.changeSet.operations) {
+    if (operation.kind === "put")
+      expect(createSchemasByCollection.cards.safeParse(operation.record).success).toBe(true);
+  }
 });

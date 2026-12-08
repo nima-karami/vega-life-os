@@ -250,3 +250,35 @@ describe("planDeleteGoal", () => {
     ).toHaveLength(1);
   });
 });
+
+it("puts a new goal starting tomorrow into backlog using the token zone's today", () => {
+  const patch = { fields: { start: "2027-01-01", end: "2027-01-31" }, ignoredKeys: [] };
+  const outcome = planCreateGoal(goalDataset(), patch, undefined, clock);
+  expect(outcome.result.record).toMatchObject({ status: "backlog" });
+});
+
+it("puts an active goal into backlog when moved into the future", () => {
+  const patch = { fields: { start: "2027-01-01", end: "2027-01-31" }, ignoredKeys: [] };
+  const outcome = planUpdateGoal(goalDataset(), goal.id, patch, clock);
+  expect(outcome.result.record).toMatchObject({ status: "backlog" });
+});
+
+it("keeps an upcoming backlog goal in backlog on a status-only activation", () => {
+  const dataset = goalDataset();
+  const goals = createLoadedCollection<"goals">([
+    {
+      row: { ...goal, ...ROW_META, start: "2027-01-01", end: "2027-01-31", status: "backlog" },
+      updateTime: "g",
+    },
+  ]);
+  const outcome = planUpdateGoal(
+    { ...dataset, goals },
+    goal.id,
+    { fields: { status: "active" }, ignoredKeys: [] },
+    clock,
+  );
+  expect(outcome.changeSet.operations[0]).toMatchObject({
+    kind: "put",
+    record: { id: goal.id, status: "backlog", start: "2027-01-01", end: "2027-01-31" },
+  });
+});

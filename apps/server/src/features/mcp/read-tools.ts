@@ -1,9 +1,11 @@
 import {
+  CARD_TYPE_IDS,
   type CollectionName,
   createSchemasByCollection,
   describeRecurrence,
   isHabitActive,
   isValidTimeZone,
+  listTypeSlots,
   normalizeHabit,
   schemasByCollection,
 } from "@vega/shared";
@@ -118,17 +120,36 @@ async function fetchRecord(context: McpContext, collection: McpCollection, id: s
   return { record: toWireRow(record) };
 }
 
-function describeCollection(collection: McpCollection) {
+function describeCardSlots() {
+  return Object.fromEntries(
+    CARD_TYPE_IDS.map((type) => [
+      type,
+      Object.fromEntries(
+        listTypeSlots(type).map(([slot, { label, required, max, maxItems }]) => [
+          slot,
+          { label, required: required === true, max, maxItems },
+        ]),
+      ),
+    ]),
+  );
+}
+
+export function describeCollection(collection: McpCollection) {
   const createSchema = createSchemasByCollection[collection];
   const schema = z.toJSONSchema(createSchema, {
     io: "input",
     override: ({ path, jsonSchema }) => {
       if (path.length === 0 && Array.isArray(jsonSchema.required)) {
-        jsonSchema.required = jsonSchema.required.filter((key) => key !== "id");
+        jsonSchema.required = jsonSchema.required.filter(
+          (key) => key !== "id" && !(collection === "financeAccounts" && key === "slug"),
+        );
       }
       const isField = path.length === 2 && path[0] === "properties";
       const format = isField ? getFieldFormat(collection, String(path[1])) : undefined;
       if (format) jsonSchema.description = format.label;
+      if (isField && collection === "reviews" && path[1] === "periodKey") {
+        jsonSchema.description = "ISO date of the Monday that starts the week (YYYY-MM-DD)";
+      }
     },
   });
   return {
@@ -137,6 +158,7 @@ function describeCollection(collection: McpCollection) {
     writable: isWritableCollection(collection),
     deletable: isDeletableCollection(collection),
     notes: COLLECTION_NOTES[collection],
+    ...(collection === "cards" ? { slotsByType: describeCardSlots() } : {}),
   };
 }
 

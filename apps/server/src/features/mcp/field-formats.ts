@@ -51,6 +51,19 @@ const CENTS: FieldFormat = {
   isValid: (value) => Number.isSafeInteger(value),
 };
 
+const isNonNegativeSafeInteger = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+const BUDGET_CENTS: FieldFormat = {
+  label: "a non-negative whole number of cents",
+  isValid: isNonNegativeSafeInteger,
+};
+
+const REVIEW_COUNT: FieldFormat = {
+  label: "a non-negative safe integer",
+  isValid: isNonNegativeSafeInteger,
+};
+
 const DURATION: FieldFormat = {
   label: `whole minutes, 0-${MINUTES_PER_DAY}`,
   isValid: (value) => isIntegerIn(value, 0, MINUTES_PER_DAY),
@@ -144,7 +157,8 @@ const FIELD_FORMATS: Partial<Record<McpCollection, Record<string, FieldFormat>>>
   cards: {
     box: nullable(LEITNER_BOX),
     nextDue: nullable(ISO_DATE),
-    lastReviewed: nullable(DATE_OR_INSTANT),
+    lastReviewed: nullable(ISO_DATE),
+    reviewCount: REVIEW_COUNT,
     addedAt: DATE_OR_INSTANT,
     hiddenAt: nullable(DATE_OR_INSTANT),
     likedAt: nullable(DATE_OR_INSTANT),
@@ -154,7 +168,7 @@ const FIELD_FORMATS: Partial<Record<McpCollection, Record<string, FieldFormat>>>
     amountCents: CENTS,
     originalAmountCents: nullable(CENTS),
   },
-  financeBudgets: { cents: CENTS },
+  financeBudgets: { cents: BUDGET_CENTS },
   financeSettlements: {
     settledBalanceCents: nullable(CENTS),
     paidCents: nullable(CENTS),

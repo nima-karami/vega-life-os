@@ -1,4 +1,9 @@
 import type { FinanceSettlement } from "@vega/shared";
+import {
+  buildSettlementTransition,
+  deriveSettlementPhase,
+  type SettlementPhase,
+} from "@vega/shared";
 import { formatCents } from "./money";
 import { monthOfISO, shiftMonthKey } from "./month-cursor";
 import {
@@ -9,9 +14,6 @@ import {
   selectHouseholdRows,
 } from "./queries";
 import { hasUnresolvedFlags } from "./review-flags";
-
-/** What the screen shows. A settled month whose rows later moved is `amended` the moment they move. */
-type SettlementPhase = "open" | "settled" | "amended";
 
 export interface SettlementFigures {
   month: string;
@@ -68,16 +70,6 @@ export function computeSettlementPayment(
   return { paidCents, residualCents: figures.headlineBalanceCents - paidCents };
 }
 
-function derivePhase(
-  isFrozen: boolean,
-  differenceCents: number,
-  outstandingCents: number,
-): SettlementPhase {
-  if (!isFrozen) return "open";
-  // A carried-out residual leaves a difference with nothing still owed — that month is finished.
-  return differenceCents !== 0 && outstandingCents !== 0 ? "amended" : "settled";
-}
-
 /**
  * Every figure the settlement screen shows, all of them from the tested query module. The owner's
  * own side is read back out of the balance rather than re-summed, so the strip on screen adds up
@@ -107,7 +99,7 @@ export function computeSettlementFigures(book: FinanceBook, month: string): Sett
 
   return {
     month,
-    phase: derivePhase(isFrozen, differenceCents, outstandingCents),
+    phase: deriveSettlementPhase(isFrozen, differenceCents, outstandingCents),
     householdTotalCents,
     myShareCents,
     ownerPaidCents,
@@ -208,11 +200,8 @@ export function findNextOpenMonth(book: FinanceBook, month: string): string {
 export const buildSettlePatch = (
   figures: SettlementFigures,
   settledAt: string,
-): Partial<FinanceSettlement> => ({
-  status: "settled",
-  settledBalanceCents: figures.currentBalanceCents,
-  settledAt,
-});
+): Partial<FinanceSettlement> =>
+  buildSettlementTransition("settled", figures.currentBalanceCents, settledAt);
 
 /**
  * Carrying the residual forward offsets the month's own carried delta, which lands its live figure

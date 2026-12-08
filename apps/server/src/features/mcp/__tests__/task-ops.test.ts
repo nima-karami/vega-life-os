@@ -200,3 +200,16 @@ describe("planSetTaskStatus", () => {
     ).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
   });
 });
+
+it("rejects an explicit slot date on create", () => {
+  expect(() =>
+    planCreateTask(buildDataset([]), plainPatch({ slotDate: "2026-11-20" }), undefined),
+  ).toThrow(expect.objectContaining({ code: "BAD_REQUEST" }));
+});
+
+it("rejects clearing a slot date on update", () => {
+  const task = buildTask({ id: "t_gym", date: "2026-11-20", slotDate: "2026-11-20" }, 0);
+  expect(() =>
+    planUpdateTask(buildDataset([task]), task.id, plainPatch({ slotDate: null }), clock),
+  ).toThrow(expect.objectContaining({ code: "BAD_REQUEST" }));
+});

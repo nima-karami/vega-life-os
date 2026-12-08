@@ -48,7 +48,7 @@ export async function openLongDeck(
       deckTitles.forEach((title, index) => {
         store.put({
           id: `c_deck_${index}`,
-          type: index % 3 === 0 ? "prompt" : "note",
+          type: index % 3 === 0 ? "fact" : "note",
           category: deckCategories[index],
           title,
           body: "Generated for the long-deck specs.",
