@@ -103,3 +103,38 @@ describe("review period keys", () => {
     ).toThrow(expect.objectContaining({ code: "BAD_REQUEST" }));
   });
 });
+
+it.each([
+  "create",
+  "update",
+] as const)("rejects a duplicate canonical question on %s", (operation) => {
+  const q = "What are you glad you did this week?";
+  const prompts = [
+    { q, a: "old" },
+    { q, a: "new" },
+  ];
+  const fields = { periodKey: "2026-11-16", prompts };
+  const patch = { fields, ignoredKeys: [] };
+  const dataset = reviewsOf({ rv_week: fields.periodKey });
+
+  expect(() =>
+    operation === "create"
+      ? planCreateReview(dataset, patch, undefined, clock)
+      : planUpdateReview(dataset, "rv_week", patch),
+  ).toThrow(expect.objectContaining({ code: "BAD_REQUEST", message: expect.stringContaining(q) }));
+});
+
+it("preserves both legacy answers verbatim when an update omits prompts", () => {
+  const dataset = reviewsOf({ rv_week: "2026-11-16" });
+  const prompts = [
+    { q: "A retired question?", a: "  First answer  " },
+    { q: "A retired question?", a: "Second answer\nwith a new line" },
+  ];
+  Object.assign(dataset.reviews?.rows[0] ?? {}, { prompts: structuredClone(prompts) });
+  const outcome = planUpdateReview(dataset, "rv_week", {
+    fields: { checkIns: [{ valueId: "v_body", rating: 4 }] },
+    ignoredKeys: [],
+  });
+  const [operation] = outcome.changeSet.operations;
+  expect(operation.kind === "put" && operation.record.prompts).toEqual(prompts);
+});

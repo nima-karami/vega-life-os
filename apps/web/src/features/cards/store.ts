@@ -7,7 +7,7 @@ import {
   DEFAULT_CARD_PREFS,
   isLearnable,
   NO_SCHEDULE,
-  normalizeCategory,
+  planCardCategoryRename,
   todayISO,
   uid,
 } from "@vega/shared";
@@ -131,26 +131,12 @@ export const createCardsSlice: Slice<CardsSlice> = (set, get) => {
     },
 
     renameCardCategory: async (from, to) => {
-      const target = normalizeCategory(to);
-      if (target === "" || target === from) return;
-
-      const fromKey = matchKey(from);
-      const targetKey = matchKey(target);
-      const isRenamed = (label: string) => {
-        const key = matchKey(label);
-        return key === fromKey || key === targetKey;
-      };
-
-      const touchedIds = get()
-        .cards.filter((card) => isRenamed(card.category))
-        .map((card) => card.id);
-      if (touchedIds.length > 0) await get().patchCards(touchedIds, { category: target });
+      const rename = planCardCategoryRename(get().cards, from, to);
+      if (rename.ids.length > 0) await get().patchCards(rename.ids, { category: rename.target });
 
       const held = get().cardPrefs.categories;
-      const nextPrefs = [...new Set(held.map((label) => (isRenamed(label) ? target : label)))];
-      const isPrefsChanged =
-        nextPrefs.length !== held.length || nextPrefs.some((label, i) => label !== held[i]);
-      if (isPrefsChanged) get().setCardPrefs({ categories: nextPrefs });
+      const nextPrefs = rename.renamePreferences(held);
+      if (nextPrefs !== held) get().setCardPrefs({ categories: nextPrefs });
     },
 
     deleteCardCategory: async (category) => {

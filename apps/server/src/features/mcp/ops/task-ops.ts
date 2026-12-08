@@ -41,6 +41,14 @@ function assertTaskLinks(dataset: LoadedDataset, links: TaskLinks): void {
   assertLinkExists("values", getLoaded(dataset, "values"), "valueId", links.valueId);
 }
 
+function assertNoSlotDate(fields: Partial<TaskCreate>): void {
+  if ("slotDate" in fields)
+    throw new ToolError(
+      "BAD_REQUEST",
+      "tasks.slotDate: reschedule with update_record using date/time, or link with a separate habitId update",
+    );
+}
+
 type TaskWrite = { task: TaskCreate; isNew: boolean; hasLinks: boolean };
 
 function toTaskOutcome(
@@ -65,6 +73,7 @@ export function planCreateTask(
 ): PlanOutcome {
   const tasks = getLoaded(dataset, "tasks");
   const fields = patch.fields as Partial<TaskCreate>;
+  assertNoSlotDate(fields);
   assertTaskLinks(dataset, fields);
   const { habitId, kind, ...plain } = fields;
   if (kind === "habit" && !habitId)
@@ -123,6 +132,7 @@ export function planUpdateTask(
 ): PlanOutcome {
   const task = requireRow("tasks", getLoaded(dataset, "tasks"), id);
   const fields = { ...(patch.fields as Partial<TaskCreate>) };
+  assertNoSlotDate(fields);
   if (fields.habitId === task.habitId) delete fields.habitId;
   assertSingleIntent(task, fields);
   assertTaskLinks(dataset, fields);
