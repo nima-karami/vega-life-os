@@ -235,6 +235,35 @@ describe("card recall conformance", () => {
   });
 });
 
+describe("card list conformance", () => {
+  it("normalises vocabulary lists in the planned update", () => {
+    const vocabulary = {
+      id: "c_1",
+      type: "vocabulary",
+      category: "Language",
+      title: "saudade",
+      body: "A deep longing for something absent.",
+      addedAt: "2026-11-20",
+      box: null,
+      lastReviewed: null,
+      nextDue: null,
+    };
+    const outcome = planUpdateRecord(
+      { cards: loadRows([vocabulary]) },
+      {
+        collection: "cards",
+        id: vocabulary.id,
+        patch: { examples: ["  ", "usable"], synonyms: ["same", "Same"] },
+      },
+      clock,
+    );
+
+    expect(outcome.changeSet.operations).toMatchObject([
+      { kind: "put", collection: "cards", record: { examples: ["usable"], synonyms: ["same"] } },
+    ]);
+  });
+});
+
 describe("card review schedule", () => {
   it("refuses a card in a box with no due date, which would never come due", () => {
     expect(() =>
