@@ -114,3 +114,9 @@ describe("isRecallPromoted", () => {
     expect(isRecallPromoted(card("prompt", { hasRecall: true }))).toBe(false);
   });
 });
+
+describe("hasReveal with a stray flag", () => {
+  it("gives a never-learned type no reveal whatever its stored flag says", () => {
+    expect(hasReveal(card("prompt", { hasRecall: true }))).toBe(false);
+  });
+});

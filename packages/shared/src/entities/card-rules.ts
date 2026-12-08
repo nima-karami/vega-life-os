@@ -25,7 +25,7 @@ export function isRecallPromoted(card: Pick<Card, "type" | "hasRecall">): boolea
 }
 
 export function hasReveal(card: Pick<Card, "type" | "hasRecall">): boolean {
-  return foldsByDefault(card) || card.hasRecall;
+  return foldsByDefault(card) || isRecallPromoted(card);
 }
 
 export function isLearnable(card: Pick<Card, "type" | "hasRecall">): boolean {
