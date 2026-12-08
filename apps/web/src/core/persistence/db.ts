@@ -9,14 +9,12 @@ import type {
   FinanceMerchant,
   FinanceSettlement,
   FinanceTransaction,
-  MindCard,
-  MindMetaRecord,
 } from "@vega/shared";
 import Dexie, { type Table } from "dexie";
 import type { Goal } from "@/features/goals/model";
 import type { Habit } from "@/features/habits/model";
 import type { DayEntry } from "@/features/journal/model";
-import type { Book, Movie, VocabEntry } from "@/features/library/model";
+import type { Book, Movie } from "@/features/library/model";
 import type { Review } from "@/features/review/model";
 import type { Task } from "@/features/tasks/model";
 import type { Value } from "@/features/values/model";
@@ -28,12 +26,9 @@ class VegaDB extends Dexie {
   tasks!: Table<Task, string>;
   books!: Table<Book, string>;
   movies!: Table<Movie, string>;
-  vocab!: Table<VocabEntry, string>;
   reviews!: Table<Review, string>;
   journal!: Table<DayEntry, string>;
   calendarEvents!: Table<CalendarEvent, string>;
-  mindCards!: Table<MindCard, string>;
-  mindMeta!: Table<MindMetaRecord, string>;
   cards!: Table<Card, string>;
   cardPrefs!: Table<CardPrefs, string>;
   financeAccounts!: Table<FinanceAccount, string>;
@@ -95,11 +90,13 @@ class VegaDB extends Dexie {
       financeSettlements: "id",
     };
     this.version(7).stores(storesV7);
-    this.version(8).stores({
+    const storesV8 = {
       ...storesV7,
       cards: "id, type, category, box, nextDue, addedAt",
       cardPrefs: "id",
-    });
+    };
+    this.version(8).stores(storesV8);
+    this.version(9).stores({ ...storesV8, vocab: null, mindCards: null, mindMeta: null });
   }
 }
 

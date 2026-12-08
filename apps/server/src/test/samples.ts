@@ -8,7 +8,6 @@ const routedCollections = [
   "journal",
   "books",
   "movies",
-  "vocab",
   "reviews",
 ] as const;
 
@@ -107,20 +106,6 @@ export const sampleByCollection: { [C in RoutedCollection]: SampleFactory<C> } =
     watchedAt: null,
     note: "",
     order: 0,
-  }),
-  vocab: (id) => ({
-    id,
-    term: "sample",
-    definition: "an example",
-    example: "a sample sentence",
-    phonetic: "",
-    examples: [],
-    synonyms: [],
-    language: "en",
-    box: 1,
-    lastReviewed: null,
-    nextDue: null,
-    addedAt: "2026-07-13T09:00:00.000Z",
   }),
   reviews: (id) => ({
     id,

@@ -13,7 +13,7 @@ import {
   type RoutingAdapter,
 } from "@/core/persistence";
 import { clearLegacyStreakRules } from "@/core/persistence/legacy-keys";
-import { hasMigrationSources, runDataMigrations } from "@/core/persistence/migrations";
+import { runDataMigrations } from "@/core/persistence/migrations";
 import { getSandboxDirty, isSandboxDirty, setSandboxDirty } from "@/core/persistence/sandbox-meta";
 import { TrpcAdapter } from "@/core/persistence/trpc-adapter";
 import { loadShowGoogleEvents } from "@/features/calendar-sync/config";
@@ -77,7 +77,7 @@ async function loadAccount(
     cursor.reset(snapshot.syncVersion);
     const loaded = withEmptyStamps(snapshot.dataset); // hydrating → hydrated
     set({ ...toStatePatch(loaded), loadFailed: false });
-    await runDataMigrations(get, set, hasMigrationSources(loaded));
+    runDataMigrations(get, set);
     get().hydrateProfile(resolveProfile(profile, auth?.currentUser ?? null));
     get().hydrateGratitudeNudgeAck(profile?.gratitudeNudgeAckedThrough ?? null);
     get().hydrateQuietMode(profile?.quietMode ?? true);
@@ -243,7 +243,7 @@ export const useStore = create<RootState>((set, get, api) => ({
     clearLegacyStreakRules();
     get().hydrateQuietMode(readLocalQuietMode());
     get().hydrateGratitudeNudgeAck(readLocalGratitudeNudgeAck());
-    await runDataMigrations(get, set, hasMigrationSources(loaded));
+    runDataMigrations(get, set);
     get().ensureUpcoming(14);
   },
 
@@ -275,11 +275,8 @@ export const useStore = create<RootState>((set, get, api) => ({
       tasks: seed.tasks,
       books: seed.books,
       movies: seed.movies,
-      vocab: seed.vocab,
       reviews: seed.reviews,
       journal: seed.journal,
-      mindCards: seed.mindCards,
-      mindMeta: [],
       cards: seed.cards,
       cardPrefs: resolveCardPrefs(seed.cardPrefs),
       financeAccounts: seed.financeAccounts,
@@ -316,11 +313,8 @@ export const useStore = create<RootState>((set, get, api) => ({
       tasks: state.tasks,
       books: state.books,
       movies: state.movies,
-      vocab: state.vocab,
       reviews: state.reviews,
       journal: state.journal,
-      mindCards: state.mindCards,
-      mindMeta: state.mindMeta,
       financeAccounts: state.financeAccounts,
       financeCategories: state.financeCategories,
       financeBudgets: state.financeBudgets,

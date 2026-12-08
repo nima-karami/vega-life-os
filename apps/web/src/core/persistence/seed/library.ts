@@ -1,5 +1,5 @@
 import { addDays } from "date-fns";
-import type { Book, Movie, VocabEntry } from "@/features/library/model";
+import type { Book, Movie } from "@/features/library/model";
 import { iso } from "./helpers";
 
 export function buildBooks(weekStart: Date): Book[] {
@@ -147,101 +147,6 @@ export function buildMovies(weekStart: Date): Movie[] {
       watchedAt: null,
       note: "",
       order: 4,
-    },
-  ];
-}
-
-export function buildVocab(ref: Date, weekStart: Date): VocabEntry[] {
-  return [
-    {
-      id: "w1",
-      term: "petrichor",
-      definition: "The pleasant earthy smell after rain falls on dry ground.",
-      example: "",
-      phonetic: "/ˈpɛtrɪˌkɔr/",
-      examples: [
-        "The petrichor rose as the first drops hit the pavement.",
-        "She opened the window to let the petrichor in.",
-        "Nothing announces summer rain like petrichor on warm asphalt.",
-      ],
-      synonyms: [],
-      language: "English",
-      box: 3,
-      lastReviewed: iso(addDays(ref, -2)),
-      nextDue: iso(addDays(ref, 2)),
-      addedAt: iso(addDays(weekStart, -12)),
-    },
-    {
-      id: "w2",
-      term: "saudade",
-      definition: "A deep, nostalgic longing for something absent.",
-      example: "",
-      phonetic: "/saʊˈdɑdə/",
-      examples: [
-        "A quiet saudade for the city she left behind.",
-        "The fado singer's voice was pure saudade.",
-        "He felt saudade paging through the old photo album.",
-      ],
-      synonyms: ["longing", "nostalgia", "yearning"],
-      language: "Portuguese",
-      box: 2,
-      lastReviewed: iso(addDays(ref, -1)),
-      nextDue: iso(ref),
-      addedAt: iso(addDays(weekStart, -8)),
-    },
-    {
-      id: "w3",
-      term: "sonder",
-      definition: "The realization that each passerby lives a life as vivid as your own.",
-      example: "",
-      phonetic: "/ˈsɑndər/",
-      examples: [
-        "A wave of sonder on the crowded platform.",
-        "Sonder hit him watching lit windows from the night train.",
-        "Every passing car sparked a small sonder.",
-      ],
-      synonyms: [],
-      language: "English",
-      box: 1,
-      lastReviewed: null,
-      nextDue: iso(ref),
-      addedAt: iso(addDays(weekStart, -2)),
-    },
-    {
-      id: "w4",
-      term: "ataraxia",
-      definition: "A state of serene calm and freedom from worry.",
-      example: "",
-      phonetic: "/ˌætəˈræksiə/",
-      examples: [
-        "Months of practice brought a hard-won ataraxia.",
-        "She met the bad news with surprising ataraxia.",
-        "The stoics prized ataraxia over pleasure.",
-      ],
-      synonyms: ["equanimity", "serenity", "tranquility"],
-      language: "Greek",
-      box: 4,
-      lastReviewed: iso(addDays(ref, -5)),
-      nextDue: iso(addDays(ref, 5)),
-      addedAt: iso(addDays(weekStart, -30)),
-    },
-    {
-      id: "w5",
-      term: "wabi-sabi",
-      definition: "Finding beauty in imperfection and impermanence.",
-      example: "",
-      phonetic: "/ˌwɑbi ˈsɑbi/",
-      examples: [
-        "The cracked bowl had a wabi-sabi grace.",
-        "Their weathered cabin embodied wabi-sabi.",
-        "She left the seam visible: a wabi-sabi choice.",
-      ],
-      synonyms: ["imperfect beauty"],
-      language: "Japanese",
-      box: 2,
-      lastReviewed: iso(addDays(ref, -3)),
-      nextDue: iso(addDays(ref, 1)),
-      addedAt: iso(addDays(weekStart, -16)),
     },
   ];
 }

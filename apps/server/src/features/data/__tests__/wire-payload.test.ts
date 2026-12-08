@@ -1,6 +1,6 @@
 import { request } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mindCards } from "../../../test/data-fixtures";
+import { noteCards } from "../../../test/data-fixtures";
 import { bootTestServer, type TestServer } from "../../../test/harness";
 
 type RawResponse = { bytes: number; encoding: string | undefined; body: Buffer };
@@ -31,8 +31,8 @@ describe("wire payload (real server vs emulator)", () => {
   beforeAll(async () => {
     server = await bootTestServer();
     await server.asUid(uid).data.importCollection.mutate({
-      collection: "mindCards",
-      records: mindCards(200, "wire"),
+      collection: "cards",
+      records: noteCards(200, "wire"),
     });
   });
   afterAll(async () => {
@@ -41,12 +41,12 @@ describe("wire payload (real server vs emulator)", () => {
 
   it("ships rows without the server-only field-LWW stamps", async () => {
     const dataset = await server.asUid(uid).data.loadAll.query();
-    const listed = await server.asUid(uid).data.list.query({ collection: "mindCards" });
+    const listed = await server.asUid(uid).data.list.query({ collection: "cards" });
 
-    expect(dataset.mindCards).toHaveLength(200);
-    expect(dataset.mindCards.every((row) => !("fieldUpdatedAt" in row))).toBe(true);
+    expect(dataset.cards).toHaveLength(200);
+    expect(dataset.cards.every((row) => !("fieldUpdatedAt" in row))).toBe(true);
     expect(listed.every((row) => !("fieldUpdatedAt" in row))).toBe(true);
-    expect(dataset.mindCards[0].updatedAt).toEqual(expect.any(String));
+    expect(dataset.cards[0].updatedAt).toEqual(expect.any(String));
   });
 
   it("gzips a large response for a client that accepts it", async () => {

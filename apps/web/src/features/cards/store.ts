@@ -6,8 +6,6 @@ import {
   conformCardWrite,
   DEFAULT_CARD_PREFS,
   isLearnable,
-  type MindCard,
-  type MindMetaRecord,
   NO_SCHEDULE,
   planCardCategoryRename,
   todayISO,
@@ -47,13 +45,7 @@ export function hasClearedToday(card: Card, today: string): boolean {
   return card.lastReviewed === today && card.nextDue !== null && card.nextDue > today;
 }
 
-/** Retired sources, kept on state so migration v4 can read them. Never written again (spec §3.1). */
-export interface RetiredMindState {
-  mindCards: MindCard[];
-  mindMeta: MindMetaRecord[];
-}
-
-export const createCardsSlice: Slice<CardsSlice & RetiredMindState> = (set, get) => {
+export const createCardsSlice: Slice<CardsSlice> = (set, get) => {
   const write = (next: Card) => {
     set((s) => ({ cards: s.cards.map((c) => (c.id === next.id ? next : c)) }));
     savePut("cards", next);
@@ -62,8 +54,6 @@ export const createCardsSlice: Slice<CardsSlice & RetiredMindState> = (set, get)
   return {
     cards: [],
     cardPrefs: DEFAULT_CARD_PREFS,
-    mindCards: [],
-    mindMeta: [],
 
     addCard: (input) => {
       const card = conformCardWrite({

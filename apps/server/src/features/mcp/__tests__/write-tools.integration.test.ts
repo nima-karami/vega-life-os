@@ -524,12 +524,12 @@ describe("MCP write tools (SDK client over the emulator)", () => {
       id: "x",
     });
     expect(batches.payload).toMatchObject({ code: "BAD_REQUEST" });
-    const retired = await callTool(client, "create_record", {
+    const unknown = await callTool(client, "create_record", {
       collection: "mindCards",
       record: {},
     });
-    expect(retired.isError).toBe(true);
-    expect(retired.text).toMatch(/collection/);
+    expect(unknown.isError).toBe(true);
+    expect(unknown.text).toMatch(/collection/);
   });
 
   it("returns CONFLICT for a duplicate explicit id", async () => {

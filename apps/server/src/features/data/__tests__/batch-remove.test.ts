@@ -3,7 +3,7 @@ import { initAdmin } from "../../../core/firebase-admin";
 import { createRepository } from "../../../core/repository";
 import { listTombstones } from "../../../core/tombstone";
 import { connectCalendar, isoDaysFromToday } from "../../../test/calendar-fixtures";
-import { mindCards as cards } from "../../../test/data-fixtures";
+import { noteCards as cards } from "../../../test/data-fixtures";
 import { resolveEmulatorConfig } from "../../../test/emulator";
 import { withFailingCommit } from "../../../test/failing-commit";
 import { bootTestServer, type TestServer } from "../../../test/harness";
@@ -18,7 +18,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
 
   const seedCards = async (uid: string, records: { id: string }[], target: () => TestServer) => {
     await target().asUid(uid).data.importCollection.mutate({
-      collection: "mindCards",
+      collection: "cards",
       records,
     });
   };
@@ -45,7 +45,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     await seedCards(uid, records, () => server);
 
     const result = await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: idsOf(records),
     });
 
@@ -56,7 +56,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
       writtenChunks: 3,
       syncVersion: expect.any(Number),
     });
-    expect(await server.asUid(uid).data.list.query({ collection: "mindCards" })).toEqual([]);
+    expect(await server.asUid(uid).data.list.query({ collection: "cards" })).toEqual([]);
   });
 
   it("bumps the sync counter exactly once for a multi-chunk removal", async () => {
@@ -66,7 +66,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     const before = await server.asUid(uid).data.syncVersion.query();
 
     await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: idsOf(records),
     });
 
@@ -79,11 +79,11 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     await seedCards(uid, records, () => server);
 
     await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: idsOf(records),
     });
 
-    expect((await tombstonedIds(uid, "mindCards")).sort()).toEqual(idsOf(records).sort());
+    expect((await tombstonedIds(uid, "cards")).sort()).toEqual(idsOf(records).sort());
   });
 
   it("re-running a removal writes nothing and leaves the counter still", async () => {
@@ -91,13 +91,13 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     const records = cards(20, "again");
     await seedCards(uid, records, () => server);
     await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: idsOf(records),
     });
     const afterFirst = await server.asUid(uid).data.syncVersion.query();
 
     const replay = await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: idsOf(records),
     });
 
@@ -111,7 +111,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     await seedCards(uid, records, () => server);
 
     const result = await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: [...idsOf(records), "ghost_1", "ghost_2"],
     });
 
@@ -121,7 +121,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
       writtenChunks: 1,
       syncVersion: expect.any(Number),
     });
-    expect(await tombstonedIds(uid, "mindCards")).not.toContain("ghost_1");
+    expect(await tombstonedIds(uid, "cards")).not.toContain("ghost_1");
   });
 
   it("removes nothing and moves no counter for an empty id list", async () => {
@@ -129,7 +129,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     const before = await server.asUid(uid).data.syncVersion.query();
 
     const result = await server.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: [],
     });
 
@@ -146,7 +146,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
 
     await expect(
       failing.asUid(uid).data.bulkRemove.mutate({
-        collection: "mindCards",
+        collection: "cards",
         ids: idsOf(records),
       }),
     ).rejects.toMatchObject({
@@ -155,9 +155,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
 
     armFailure(Number.POSITIVE_INFINITY);
     expect((await failing.asUid(uid).data.syncVersion.query()) - before).toBe(1);
-    expect((await failing.asUid(uid).data.list.query({ collection: "mindCards" })).length).toBe(
-      226,
-    );
+    expect((await failing.asUid(uid).data.list.query({ collection: "cards" })).length).toBe(226);
   });
 
   it("retrying after a partial commit removes only what is left", async () => {
@@ -165,7 +163,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
     const records = cards(451, "partial");
 
     const retry = await failing.asUid(uid).data.bulkRemove.mutate({
-      collection: "mindCards",
+      collection: "cards",
       ids: idsOf(records),
     });
 
@@ -175,7 +173,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
       writtenChunks: 2,
       syncVersion: expect.any(Number),
     });
-    expect(await failing.asUid(uid).data.list.query({ collection: "mindCards" })).toEqual([]);
+    expect(await failing.asUid(uid).data.list.query({ collection: "cards" })).toEqual([]);
   });
 
   it("tombstones a mirror event's googleId so a later reconcile cannot resurrect it", async () => {
@@ -212,7 +210,7 @@ describe("batched data.bulkRemove (real server vs emulator)", () => {
 
   it("rejects an unauthenticated removal with UNAUTHORIZED", async () => {
     await expect(
-      server.call.data.bulkRemove.mutate({ collection: "mindCards", ids: ["anon_1"] }),
+      server.call.data.bulkRemove.mutate({ collection: "cards", ids: ["anon_1"] }),
     ).rejects.toMatchObject({ data: { code: "UNAUTHORIZED" } });
   });
 });

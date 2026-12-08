@@ -9,9 +9,9 @@ describe("cards collection registration", () => {
     expect(createEmptyDataset().cardPrefs).toEqual([]);
   });
 
-  it("keeps the three retired sources registered so the migration can read them", () => {
-    expect(COLLECTIONS).toContain("mindCards");
-    expect(COLLECTIONS).toContain("mindMeta");
-    expect(COLLECTIONS).toContain("vocab");
+  it("no longer registers the sources the cards migration retired", () => {
+    expect(COLLECTIONS).not.toContain("mindCards");
+    expect(COLLECTIONS).not.toContain("mindMeta");
+    expect(COLLECTIONS).not.toContain("vocab");
   });
 });

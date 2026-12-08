@@ -1,7 +1,7 @@
 import { createSyncCursor, readSyncReceipt } from "@vega/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { taskInput } from "../../../test/calendar-fixtures";
-import { mindCard, mindCards } from "../../../test/data-fixtures";
+import { noteCard, noteCards } from "../../../test/data-fixtures";
 import { type AppClient, bootTestServer, type TestServer } from "../../../test/harness";
 import { countFirestoreReads } from "../../../test/read-counter";
 
@@ -46,8 +46,8 @@ describe("sync read budget (real server vs emulator)", () => {
 
   async function seededAccount(uid: string) {
     await server.asUid(uid).data.importCollection.mutate({
-      collection: "mindCards",
-      records: mindCards(20, "seed"),
+      collection: "cards",
+      records: noteCards(20, "seed"),
     });
   }
 
@@ -61,14 +61,14 @@ describe("sync read budget (real server vs emulator)", () => {
     await device.write((c) => c.tasks.upsert.mutate(taskInput("t-own", { title: "Own" })));
     await device.write((c) => c.tasks.delete.mutate({ id: "t-own" }));
     await device.write((c) =>
-      c.data.upsert.mutate({ collection: "mindCards", record: mindCard("m-own") }),
+      c.data.upsert.mutate({ collection: "cards", record: noteCard("m-own") }),
     );
-    await device.write((c) => c.data.remove.mutate({ collection: "mindCards", id: "m-own" }));
+    await device.write((c) => c.data.remove.mutate({ collection: "cards", id: "m-own" }));
     await device.write((c) =>
-      c.data.importCollection.mutate({ collection: "mindCards", records: mindCards(3, "own") }),
+      c.data.importCollection.mutate({ collection: "cards", records: noteCards(3, "own") }),
     );
     await device.write((c) =>
-      c.data.bulkRemove.mutate({ collection: "mindCards", ids: ["own_0", "own_1"] }),
+      c.data.bulkRemove.mutate({ collection: "cards", ids: ["own_0", "own_1"] }),
     );
     reads.reset();
     await device.poll();
@@ -87,7 +87,7 @@ describe("sync read budget (real server vs emulator)", () => {
     await Promise.all(
       Array.from({ length: 6 }, (_, index) =>
         device.write((c) =>
-          c.data.upsert.mutate({ collection: "mindCards", record: mindCard(`m-burst-${index}`) }),
+          c.data.upsert.mutate({ collection: "cards", record: noteCard(`m-burst-${index}`) }),
         ),
       ),
     );
@@ -107,10 +107,10 @@ describe("sync read budget (real server vs emulator)", () => {
     await phone.connect();
 
     await laptop.write((c) =>
-      c.data.upsert.mutate({ collection: "mindCards", record: mindCard("m-laptop") }),
+      c.data.upsert.mutate({ collection: "cards", record: noteCard("m-laptop") }),
     );
     await phone.write((c) =>
-      c.data.upsert.mutate({ collection: "mindCards", record: mindCard("m-phone") }),
+      c.data.upsert.mutate({ collection: "cards", record: noteCard("m-phone") }),
     );
     reads = countFirestoreReads();
     await laptop.poll();
@@ -129,7 +129,7 @@ describe("sync read budget (real server vs emulator)", () => {
     reads = countFirestoreReads();
 
     await device.write((c) =>
-      c.data.upsert.mutate({ collection: "mindCards", record: mindCard("m-cost") }),
+      c.data.upsert.mutate({ collection: "cards", record: noteCard("m-cost") }),
     );
 
     expect(reads.tally).toEqual({ dataset: 1, counter: 1, other: 0 });
@@ -150,7 +150,7 @@ describe("sync read budget (real server vs emulator)", () => {
       await device.connect();
 
       const response = await device.write((c) =>
-        c.data.upsert.mutate({ collection: "mindCards", record: mindCard("m-contended") }),
+        c.data.upsert.mutate({ collection: "cards", record: noteCard("m-contended") }),
       );
       await device.poll();
 
@@ -166,11 +166,11 @@ describe("sync read budget (real server vs emulator)", () => {
     const uid = freshUid();
     await seededAccount(uid);
     const call = server.asUid(uid);
-    const record = mindCard("m-replay");
-    await call.data.upsert.mutate({ collection: "mindCards", record });
+    const record = noteCard("m-replay");
+    await call.data.upsert.mutate({ collection: "cards", record });
     const before = await call.data.syncVersion.query();
 
-    const replay = await call.data.upsert.mutate({ collection: "mindCards", record });
+    const replay = await call.data.upsert.mutate({ collection: "cards", record });
 
     expect(readSyncReceipt(replay)).toBeNull();
     expect(await call.data.syncVersion.query()).toBe(before);

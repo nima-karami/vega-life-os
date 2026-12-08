@@ -14,8 +14,6 @@ import { createTrpcClient, type TrpcClient } from "./trpc-client";
 /** Collections without a dedicated domain router go through the generic `data` router. */
 const DATA_COLLECTIONS = new Set<CollectionName>([
   "calendarEvents",
-  "mindCards",
-  "mindMeta",
   "financeAccounts",
   "financeCategories",
   "financeBudgets",

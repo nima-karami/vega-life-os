@@ -9,14 +9,12 @@ import type {
   FinanceMerchant,
   FinanceSettlement,
   FinanceTransaction,
-  MindCard,
-  MindMetaRecord,
   WireRow,
 } from "@vega/shared";
 import type { Goal } from "@/features/goals/model";
 import type { Habit } from "@/features/habits/model";
 import type { DayEntry } from "@/features/journal/model";
-import type { Book, Movie, VocabEntry } from "@/features/library/model";
+import type { Book, Movie } from "@/features/library/model";
 import type { Review } from "@/features/review/model";
 import type { Task } from "@/features/tasks/model";
 import type { Value } from "@/features/values/model";
@@ -29,12 +27,9 @@ export interface Dataset {
   tasks: Task[];
   books: Book[];
   movies: Movie[];
-  vocab: VocabEntry[];
   reviews: Review[];
   journal: DayEntry[];
   calendarEvents: CalendarEvent[];
-  mindCards: MindCard[];
-  mindMeta: MindMetaRecord[];
   financeAccounts: FinanceAccount[];
   financeCategories: FinanceCategory[];
   financeBudgets: FinanceBudget[];
@@ -60,12 +55,9 @@ export const COLLECTIONS: CollectionName[] = [
   "tasks",
   "books",
   "movies",
-  "vocab",
   "reviews",
   "journal",
   "calendarEvents",
-  "mindCards",
-  "mindMeta",
   "financeAccounts",
   "financeCategories",
   "financeBudgets",
@@ -85,12 +77,9 @@ export function createEmptyDataset(): Dataset {
     tasks: [],
     books: [],
     movies: [],
-    vocab: [],
     reviews: [],
     journal: [],
     calendarEvents: [],
-    mindCards: [],
-    mindMeta: [],
     financeAccounts: [],
     financeCategories: [],
     financeBudgets: [],

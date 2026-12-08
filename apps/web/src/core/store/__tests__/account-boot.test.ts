@@ -77,7 +77,6 @@ vi.mock("@/core/persistence/trpc-adapter", async () => {
   };
 });
 vi.mock("@/core/persistence/migrations", () => ({
-  hasMigrationSources: () => false,
   runDataMigrations: vi.fn(async () => {}),
 }));
 vi.mock("../persist", () => ({

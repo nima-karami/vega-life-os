@@ -5,8 +5,7 @@ import { buildCards } from "./cards";
 import { buildFinance } from "./finance";
 import { buildGoals } from "./goals";
 import { buildHabits } from "./habits";
-import { buildBooks, buildMovies, buildVocab } from "./library";
-import { buildMindCards } from "./mind-cards";
+import { buildBooks, buildMovies } from "./library";
 import { buildReviews } from "./reviews";
 import { buildTasks } from "./tasks";
 import { buildValues } from "./values";
@@ -25,14 +24,9 @@ export function buildSeed(ref: Date = new Date()): Dataset {
   ds.tasks = buildTasks(ds.habits, ref, weekStart);
   ds.books = buildBooks(weekStart);
   ds.movies = buildMovies(weekStart);
-  ds.vocab = buildVocab(ref, weekStart);
   ds.reviews = buildReviews(weekStart);
-  ds.mindCards = buildMindCards();
   ds.cards = buildCards(ref, weekStart);
-  // The seed IS the migrated shape — buildCards runs the migration's own mappers — so it
-  // records the conversion as done. Without the stamp every sandbox boot re-runs the pass
-  // and writes state after first paint.
-  ds.cardPrefs = [{ ...DEFAULT_CARD_PREFS, migratedAt: ref.toISOString() }];
+  ds.cardPrefs = [DEFAULT_CARD_PREFS];
 
   return { ...ds, ...buildFinance(ref) };
 }
