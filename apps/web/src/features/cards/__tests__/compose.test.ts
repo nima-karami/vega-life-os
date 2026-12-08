@@ -81,6 +81,19 @@ const vocabulary = buildCard({
   synonyms: ["nostalgia", "yearning", "wistfulness"],
 });
 
+describe("composeFace — stray recall", () => {
+  it.each([vocabulary, note])("preserves the $type face and reveal", (card) => {
+    const strayRecall = { ...card, hasRecall: true };
+    expect.soft(composeFace(strayRecall, "face").blocks).toEqual(composeFace(card, "face").blocks);
+    expect(composeFace(strayRecall, "reveal").blocks).toEqual(composeFace(card, "reveal").blocks);
+  });
+
+  it("reveals the vocabulary definition as the lead despite stray recall", () => {
+    const reveal = composeFace({ ...vocabulary, hasRecall: true }, "reveal");
+    expect(reveal.blocks).toContainEqual({ kind: "lead", text: vocabulary.body });
+  });
+});
+
 describe("composeFace — term & gloss", () => {
   it("gives the face the term and the pronunciation, separated by the rule", () => {
     const spec = composeFace(vocabulary, "face");
