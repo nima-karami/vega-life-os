@@ -19,6 +19,11 @@ export function foldsByDefault(card: Pick<Card, "type">): boolean {
   return isSignatureFolding(signatureOf(card));
 }
 
+/** A promotion is real only on a learnable type that does not already fold; elsewhere the flag is stray. */
+export function isRecallPromoted(card: Pick<Card, "type" | "hasRecall">): boolean {
+  return card.hasRecall && CARD_TYPES[card.type].learnable !== false && !foldsByDefault(card);
+}
+
 export function hasReveal(card: Pick<Card, "type" | "hasRecall">): boolean {
   return foldsByDefault(card) || card.hasRecall;
 }

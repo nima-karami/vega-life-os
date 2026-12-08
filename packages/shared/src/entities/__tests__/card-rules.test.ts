@@ -5,6 +5,7 @@ import {
   foldsByDefault,
   hasReveal,
   isLearnable,
+  isRecallPromoted,
   signatureOf,
 } from "../card-rules";
 import type { CardTypeId } from "../card-types";
@@ -93,5 +94,23 @@ describe("feedStep", () => {
 
   it("can never call a prompt folded", () => {
     expect(feedStep(card("prompt", { hasRecall: true }))).toBe("open");
+  });
+});
+
+describe("isRecallPromoted", () => {
+  it("holds for a promoted type that does not fold", () => {
+    expect(isRecallPromoted(card("fact", { hasRecall: true }))).toBe(true);
+    expect(isRecallPromoted(card("quote", { hasRecall: true }))).toBe(true);
+    expect(isRecallPromoted(card("fact"))).toBe(false);
+  });
+
+  it("treats the flag on a type that already folds as stray", () => {
+    expect(isRecallPromoted(card("vocabulary", { hasRecall: true }))).toBe(false);
+    expect(isRecallPromoted(card("note", { hasRecall: true }))).toBe(false);
+    expect(isRecallPromoted(card("excerpt", { hasRecall: true }))).toBe(false);
+  });
+
+  it("treats the flag on a type that is never learned as stray", () => {
+    expect(isRecallPromoted(card("prompt", { hasRecall: true }))).toBe(false);
   });
 });
