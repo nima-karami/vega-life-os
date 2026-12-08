@@ -2,6 +2,24 @@ import type { ReviewCreate } from "../entities/review";
 import { uid } from "./id";
 
 type Review = Pick<ReviewCreate, "id" | "periodKey" | "createdAt" | "checkIns" | "prompts">;
+
+export const REVIEW_PROMPTS = [
+  "What are you glad you did this week?",
+  "What got in the way? What's one small next step?",
+  "Which value do you want to give more of yourself to next week?",
+  "The one thing that matters most next week:",
+];
+
+export function findDuplicateCanonicalPrompt(prompts: Review["prompts"]): string | undefined {
+  const seen = new Set<string>();
+  for (const { q } of prompts) {
+    if (!REVIEW_PROMPTS.includes(q)) continue;
+    if (seen.has(q)) return q;
+    seen.add(q);
+  }
+  return undefined;
+}
+
 export function resolveReviewForSave(
   reviews: Review[],
   input: Omit<Review, "id" | "createdAt"> & Partial<Pick<Review, "id" | "createdAt">>,

@@ -1,3 +1,5 @@
+export { REVIEW_PROMPTS } from "@vega/shared";
+
 export interface ReviewPrompt {
   q: string;
   a: string;
@@ -18,13 +20,6 @@ export interface Review {
   checkIns: ReviewCheckIn[];
   createdAt: string;
 }
-
-export const REVIEW_PROMPTS = [
-  "What are you glad you did this week?",
-  "What got in the way? What's one small next step?",
-  "Which value do you want to give more of yourself to next week?",
-  "The one thing that matters most next week:",
-];
 
 export const CHECK_IN_LABELS = ["Not really", "A little", "Somewhat", "Mostly", "Fully"] as const;
 

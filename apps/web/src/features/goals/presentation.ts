@@ -5,7 +5,9 @@
  */
 import { formatPeriodLabel, todayISO } from "@vega/shared";
 import { type Goal, type GoalStatus, isGoalClosed } from "./model";
-import { computeGoalPace, type GoalPhase, getGoalPhase } from "./selectors";
+import { computeGoalPace, getGoalPhase } from "./selectors";
+
+export { coerceStatus } from "@vega/shared";
 
 /** Headline progress as a whole-number percent (0..100). */
 export function computeGoalProgressPercent(goal: Goal): number {
@@ -44,12 +46,6 @@ export function getGoalPaceBadge(goal: Goal, today: string = todayISO()): PaceBa
 /** A future-scheduled goal cannot be activated until its period begins. */
 export function canActivate(goal: Goal, today: string = todayISO()): boolean {
   return getGoalPhase(goal, today) !== "upcoming";
-}
-
-/** Active/paused are impossible while a goal's period is upcoming → fall back to backlog. */
-export function coerceStatus(status: GoalStatus, phase: GoalPhase): GoalStatus {
-  if (phase === "upcoming" && (status === "active" || status === "paused")) return "backlog";
-  return status;
 }
 
 export interface ScheduleBadge {

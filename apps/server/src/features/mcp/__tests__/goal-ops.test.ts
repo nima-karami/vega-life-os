@@ -250,3 +250,15 @@ describe("planDeleteGoal", () => {
     ).toHaveLength(1);
   });
 });
+
+it("puts a new goal starting tomorrow into backlog using the token zone's today", () => {
+  const patch = { fields: { start: "2027-01-01", end: "2027-01-31" }, ignoredKeys: [] };
+  const outcome = planCreateGoal(goalDataset(), patch, undefined, clock);
+  expect(outcome.result.record).toMatchObject({ status: "backlog" });
+});
+
+it("puts an active goal into backlog when moved into the future", () => {
+  const patch = { fields: { start: "2027-01-01", end: "2027-01-31" }, ignoredKeys: [] };
+  const outcome = planUpdateGoal(goalDataset(), goal.id, patch, clock);
+  expect(outcome.result.record).toMatchObject({ status: "backlog" });
+});
