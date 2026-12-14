@@ -229,6 +229,20 @@ test.describe("task timing on Today", () => {
     await expect.poll(async () => (await storedTask(page, title))?.date).toBe(isoDaysFromToday(1));
   });
 
+  test("the move dialog sends a task a week or a month out", async ({ page }) => {
+    const title = "E2E later errand";
+    await captureTask(page, title);
+
+    await chooseMenuItem(page, title, "Move to…");
+    const dialog = page.getByRole("dialog", { name: "Move to a day" });
+    await expect(dialog.getByRole("button", { name: "Tomorrow" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Next month" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Next week" }).click();
+
+    await expect(taskCard(remaining(page), title)).toHaveCount(0);
+    await expect.poll(async () => (await storedTask(page, title))?.date).toBe(isoDaysFromToday(7));
+  });
+
   test("a daily habit task cannot be moved or unscheduled from its menu", async ({ page }) => {
     await page.getByRole("button", { name: `Actions for ${DAILY_HABIT}` }).click();
     await expect(page.getByRole("menuitem", { name: "Skip" })).toBeVisible();
