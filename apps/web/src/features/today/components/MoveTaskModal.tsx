@@ -1,9 +1,9 @@
 import { Button } from "@heroui/react";
-import { shiftISO } from "@vega/shared";
 import { DatePicker } from "@/core/ui";
 import { PickerModal } from "@/features/calendar/components/PickerModal";
 import type { Task } from "@/features/tasks/model";
-import { isInWindow, type MoveWindow } from "../earlier-days";
+import type { MoveWindow } from "../earlier-days";
+import { listMovePresets } from "../move-presets";
 
 /** "Move to…": send a task to another day without opening the full editor. */
 export function MoveTaskModal({
@@ -19,8 +19,7 @@ export function MoveTaskModal({
   onPick: (task: Task, date: string) => void;
   onClose: () => void;
 }) {
-  const tomorrow = shiftISO(today, 1);
-  const canPickTomorrow = task?.date !== tomorrow && isInWindow(moveWindow, tomorrow);
+  const presets = task ? listMovePresets(today, task.date, moveWindow) : [];
 
   return (
     <PickerModal
@@ -32,10 +31,19 @@ export function MoveTaskModal({
     >
       {task && (
         <div className="flex flex-col gap-3">
-          {canPickTomorrow && (
-            <Button variant="secondary" onPress={() => onPick(task, tomorrow)}>
-              Tomorrow
-            </Button>
+          {presets.length > 0 && (
+            <div className="flex gap-2">
+              {presets.map((preset) => (
+                <Button
+                  key={preset.label}
+                  variant="secondary"
+                  className="flex-1"
+                  onPress={() => onPick(task, preset.date)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
           )}
           <DatePicker
             label="Date"
