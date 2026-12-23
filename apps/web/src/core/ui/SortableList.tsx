@@ -43,6 +43,7 @@ function SortableRow({
   nested,
   wholeRow,
   longPress,
+  inlineHandle,
   children,
 }: {
   id: string;
@@ -50,6 +51,7 @@ function SortableRow({
   nested: boolean;
   wholeRow: boolean;
   longPress: boolean;
+  inlineHandle: boolean;
   children: ReactNode;
 }) {
   const {
@@ -97,7 +99,12 @@ function SortableRow({
     <li
       ref={setNodeRef}
       style={style}
-      className={cx(group.li, "relative", isDragging && "opacity-40")}
+      className={cx(
+        group.li,
+        "relative",
+        inlineHandle && "flex items-center",
+        isDragging && "opacity-40",
+      )}
     >
       {/* Notion-style handle: just outside the row's left edge, revealed on hover/focus. */}
       <button
@@ -106,14 +113,18 @@ function SortableRow({
         {...attributes}
         {...listeners}
         aria-label={label}
-        className={cx(
-          "absolute right-full top-1/2 z-10 grid -translate-y-1/2 cursor-grab touch-none place-items-center pr-1.5 text-muted opacity-0 transition-opacity hover:text-muted focus-visible:opacity-100",
-          group.reveal,
-        )}
+        className={
+          inlineHandle
+            ? "-ml-3.5 grid size-11 shrink-0 cursor-grab touch-none place-items-center text-muted outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            : cx(
+                "absolute right-full top-1/2 z-10 grid -translate-y-1/2 cursor-grab touch-none place-items-center pr-1.5 text-muted opacity-0 transition-opacity hover:text-muted focus-visible:opacity-100",
+                group.reveal,
+              )
+        }
       >
         <Icon name="drag" size={16} />
       </button>
-      {children}
+      {inlineHandle ? <div className="min-w-0 flex-1">{children}</div> : children}
     </li>
   );
 }
@@ -141,6 +152,7 @@ export function SortableList<T>({
   nested = false,
   wholeRowDrag = false,
   longPress = false,
+  inlineHandle = false,
 }: {
   items: T[];
   getId: (item: T) => string;
@@ -154,6 +166,8 @@ export function SortableList<T>({
   wholeRowDrag?: boolean;
   /** Hold the whole row to lift it — no handle at all, for rows that are themselves a link. `"compact"` does it on a phone only. */
   longPress?: boolean | "compact";
+  /** Keep the handle inside the row and always visible — for touch-first lists with no hover to reveal it. */
+  inlineHandle?: boolean;
 }) {
   const compact = useCompact();
   const isLongPress = longPress === "compact" ? compact : longPress;
@@ -215,6 +229,7 @@ export function SortableList<T>({
               nested={nested}
               wholeRow={wholeRowDrag || isLongPress}
               longPress={isLongPress}
+              inlineHandle={inlineHandle}
             >
               {renderItem(item)}
             </SortableRow>
@@ -224,7 +239,11 @@ export function SortableList<T>({
       <DragOverlay>
         {activeItem === null ? null : (
           <DragOverlayContext.Provider value>
-            <div className="cursor-grabbing">{renderItem(activeItem)}</div>
+            <div
+              className={cx("cursor-grabbing", inlineHandle && "bg-surface pl-[30px] shadow-md")}
+            >
+              {renderItem(activeItem)}
+            </div>
           </DragOverlayContext.Provider>
         )}
       </DragOverlay>

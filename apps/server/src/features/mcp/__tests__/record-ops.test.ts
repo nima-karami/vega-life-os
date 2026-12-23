@@ -720,6 +720,24 @@ it("renames matching cards and feed preferences in one plan", () => {
   ]);
 });
 
+it("renames a category held only by a saved algorithm", () => {
+  const algorithm = { id: "alg_1", name: "Old things", categories: ["old", "Other"] };
+  const outcome = planRenameCardCategory(
+    {
+      cards: loadRows([]),
+      cardPrefs: loadRows([{ ...prefs, categories: [], algorithms: [algorithm] }]),
+    },
+    { from: "Old", to: "New" },
+  );
+  expect(outcome.changeSet.operations).toMatchObject([
+    {
+      kind: "put",
+      collection: "cardPrefs",
+      record: { categories: [], algorithms: [{ id: "alg_1", categories: ["New", "Other"] }] },
+    },
+  ]);
+});
+
 it("normalizes the stored schedule of an unlearnable quote while renaming it", () => {
   const quote = {
     id: "c_quote",

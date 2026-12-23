@@ -255,7 +255,13 @@ export function describeDay(total: number, eventCount: number): string {
   return "Nothing scheduled";
 }
 
+const NOON_HOUR = 12;
 const EVENING_HOUR = 17;
+
+export function getReminderSlot(now: Date): "morning" | "evening" | null {
+  if (now.getHours() < NOON_HOUR) return "morning";
+  return now.getHours() >= EVENING_HOUR ? "evening" : null;
+}
 
 /** Reflection is invited from the evening on, or sooner once the day's list is settled. */
 export function shouldShowEveningCard(

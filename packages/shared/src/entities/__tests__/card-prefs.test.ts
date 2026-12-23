@@ -49,6 +49,24 @@ describe("cardPrefs", () => {
     expect(cardPrefsSchema.safeParse({ ...DEFAULT_CARD_PREFS, migratedAt: 4 }).success).toBe(false);
   });
 
+  it("leaves algorithms absent on a record that has none", () => {
+    const parsed = cardPrefsCreateSchema.parse({ id: "feed" });
+    expect(parsed).not.toHaveProperty("algorithms");
+    expect(parsed).not.toHaveProperty("algorithmId");
+  });
+
+  it("fills an algorithm's settings in and rejects a blank name", () => {
+    const parsed = cardPrefsCreateSchema.parse({
+      id: "feed",
+      algorithms: [{ id: "alg_1", name: " Good things " }],
+    });
+    expect(parsed.algorithms).toEqual([
+      { id: "alg_1", name: "Good things", mode: "mix", types: [], categories: [], remind: "off" },
+    ]);
+    const blank = { id: "feed", algorithms: [{ id: "alg_1", name: "  " }] };
+    expect(cardPrefsCreateSchema.safeParse(blank).success).toBe(false);
+  });
+
   it("treats an empty list as all", () => {
     expect(isCardTypeIncluded({ types: [] }, "vocabulary")).toBe(true);
     expect(isCardCategoryIncluded({ categories: [] }, "anything")).toBe(true);

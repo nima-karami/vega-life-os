@@ -32,7 +32,3 @@ export function buildFeedPool(cards: Card[], prefs: CardPrefs, today: string): C
       isCardCategoryIncluded({ categories }, card.category),
   );
 }
-
-export function countFeedDue(cards: Card[], prefs: CardPrefs, today: string): number {
-  return buildFeedPool(cards, { ...prefs, mode: "due" }, today).length;
-}

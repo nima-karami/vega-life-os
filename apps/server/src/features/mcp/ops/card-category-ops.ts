@@ -1,5 +1,6 @@
 import {
   createSchemasByCollection,
+  mapAlgorithmCategories,
   normalizeCardSchedule,
   planCardCategoryRename,
 } from "@vega/shared";
@@ -33,8 +34,15 @@ export function planRenameCardCategory(
   const feed = prefs.rows.find((row) => row.id === "feed");
   if (feed) {
     const categories = rename.renamePreferences(feed.categories);
-    if (categories !== feed.categories)
-      operations.push(buildUpdate("cardPrefs", prefs, { ...feed, categories }));
+    const algorithms = mapAlgorithmCategories(feed.algorithms, rename.renamePreferences);
+    if (categories !== feed.categories || algorithms !== feed.algorithms)
+      operations.push(
+        buildUpdate("cardPrefs", prefs, {
+          ...feed,
+          categories,
+          ...(algorithms && { algorithms }),
+        }),
+      );
   }
   const changeSet = { operations, guards: [] };
   return { changeSet, result: describeAffected(changeSet) };
