@@ -44,7 +44,7 @@ const SEED_BOX = 2;
 const SETTLE_MS = 1_200;
 const LONG_PRESS_MS = 500;
 /** A nav destination that is neither the current route nor an overlay trigger. */
-const NAV_PROBE_LABEL = "Habits";
+const NAV_PROBE_LABEL = "Calendar";
 
 interface DeckCardState {
   id: string;
@@ -239,7 +239,7 @@ function crossCardPath(anchors: { centre: TouchFinger; width: number }, directio
 }
 
 /**
- * The two halves of the nav's box that D2 separates: a real 44px tap target, which still
+ * The two halves of the nav's box that D2 separates: a real 52px tap target, which still
  * owns any touch that starts on it, and the container's own bottom padding, which stopped
  * swallowing touches when the container went `pointer-events-none`.
  */
@@ -731,5 +731,5 @@ test("a tap on a bottom-nav button still navigates", async ({ page }) => {
 
   await tap(page, nav.buttonCentre);
 
-  await expect(page).toHaveURL(/\/habits$/);
+  await expect(page).toHaveURL(/\/calendar$/);
 });

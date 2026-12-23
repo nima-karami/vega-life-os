@@ -2,16 +2,29 @@ import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { enterApp, turnQuietModeOff, upcomingMondayNoon } from "./helpers/app";
 
-test("the phone nav drops Analytics while quiet and brings it back when off", async ({ page }) => {
+test("More switches between Weekly review and Analytics with quiet mode", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await enterApp(page);
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav.getByRole("button", { name: "Today" })).toBeVisible({ timeout: 15_000 });
-  await expect(nav.getByRole("button", { name: "Analytics" })).toHaveCount(0);
+  const more = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "More" });
+  const sheet = page.getByRole("dialog", { name: "More" });
+  const analytics = sheet.getByRole("link", { name: /^Analytics/ });
+  const review = sheet.getByRole("link", { name: /^Weekly review/ });
+
+  await more.click();
+  await expect(review).toHaveText(/Reflect on the week/);
+  await expect(analytics).toHaveCount(0);
+  await review.click();
+  await expect(page).toHaveURL(/\/analytics\?tab=review$/);
 
   await turnQuietModeOff(page);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(nav.getByRole("button", { name: "Analytics" })).toBeVisible({ timeout: 15_000 });
+  await more.click();
+  await expect(analytics).toHaveText(/Patterns and review/);
+  await expect(review).toHaveCount(0);
+  await analytics.click();
+  await expect(page).toHaveURL(/\/analytics$/);
 });
 
 test("the Monday card stacks inside a 320px phone", async ({ page }) => {
