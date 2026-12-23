@@ -5,6 +5,7 @@ import { readStoredRows } from "./stored-rows";
 
 const HABIT = "Drink water";
 const VALUE = "Self-care";
+const BACK_TO_IT = "Back to it today. Even a small version counts.";
 const LANDS_WITHIN_MS = 10_000;
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -23,18 +24,31 @@ function slimRow(scope: Locator, title: string): Locator {
   });
 }
 
-/** The daily habit repeats every day, so only today's instance counts. */
-async function storedStatus(page: Page, title: string): Promise<string | undefined> {
-  const today = await page.evaluate(() => {
+const readToday = (page: Page) =>
+  page.evaluate(() => {
     const now = new Date();
     const pad = (part: number) => String(part).padStart(2, "0");
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   });
-  const tasks = await readStoredRows<{ title: string; status: string; date: string | null }>(
-    page,
-    "tasks",
-  );
+
+const readTasks = (page: Page) =>
+  readStoredRows<{ title: string; status: string; date: string | null }>(page, "tasks");
+
+/** The daily habit repeats every day, so only today's instance counts. */
+async function storedStatus(page: Page, title: string): Promise<string | undefined> {
+  const today = await readToday(page);
+  const tasks = await readTasks(page);
   return tasks.find((task) => task.title === title && task.date === today)?.status;
+}
+
+/** The seeded history misses the habit before some weekdays; a skipped day doesn't count. */
+async function lapsedBeforeToday(page: Page, title: string): Promise<boolean> {
+  const today = await readToday(page);
+  const past = (await readTasks(page))
+    .filter((task) => task.title === title && task.date !== null && task.date < today)
+    .filter((task) => task.status !== "skip")
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return past.at(-1)?.status === "todo";
 }
 
 async function complete(row: Locator, title: string) {
@@ -80,7 +94,8 @@ export function describeAnytimeHabits() {
     await expect(page.getByRole("region", { name: "Daily habits" })).toHaveCount(0);
     await expect(anytimeLabel(page)).toBeVisible();
     const row = slimRow(remaining(page), HABIT);
-    await expect(row.getByText(VALUE, { exact: true })).toBeVisible();
+    const caption = (await lapsedBeforeToday(page, HABIT)) ? BACK_TO_IT : VALUE;
+    await expect(row.getByText(caption, { exact: true })).toBeVisible();
     await complete(row, HABIT);
 
     await expect(row).toHaveAttribute("data-vote", "");
