@@ -46,12 +46,10 @@ export function AppShell() {
       <div
         className={cx(
           "relative flex min-h-0 flex-1 flex-col",
-          // BottomNav's own band: its h-11 glyph row plus the container's safe-area padding.
-          // It shortens the scrollport rather than padding the content, so the overlaid
-          // glyphs can never sit over a control the page put near its bottom edge.
+          // Reserve the nav band so the overlaid nav clears the scrollport.
           !isGratitudeUp &&
             !isFullStage &&
-            "pb-[calc(env(safe-area-inset-bottom)_+_0.875rem_+_2.75rem)] sm:pb-0",
+            "pb-[calc(env(safe-area-inset-bottom)_+_56px_+_0.875rem)] sm:pb-0",
         )}
       >
         <main id={APP_SCROLLER_ID} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
