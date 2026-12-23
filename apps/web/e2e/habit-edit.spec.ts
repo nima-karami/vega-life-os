@@ -3,13 +3,16 @@ import { test } from "./fixtures";
 import { enterApp } from "./helpers/app";
 import { readStoredRows } from "./helpers/stored-rows";
 
-const HABIT = "Read 1h before bed";
-const RENAMED = "Read before sleep";
+// not the reading habit: the seed renames its Wednesday task
+const HABIT = "Lights out by 22:30";
+const RENAMED = "Asleep on time";
 
 test("renaming a habit and moving its time updates the task already on Today", async ({ page }) => {
   await enterApp(page);
   const today = page.locator("main section[aria-label=Remaining]");
-  await expect(today.locator(".task-card", { hasText: HABIT })).toContainText("21:30");
+  await expect(
+    today.locator(".task-card", { hasText: HABIT }).getByText("22:30", { exact: true }),
+  ).toBeVisible();
 
   await page.goto("/habits", { waitUntil: "domcontentloaded" });
   await page.getByRole("link", { name: HABIT, exact: true }).click();
