@@ -105,6 +105,7 @@ PR blocks; `required-checks.test.mjs` enforces it. Run the full gate locally wit
   (2026-08-07):** a value, a goal and a habit are each a **routed page**
   (`/values/:id`, `/goals/:id`, `/habits/:id`), not a dialog — they carry a full screen
   of content a sheet would have to scroll. Everything else stays a centered modal.
+  **Exception (2026-12-22):** the phone bar's More opens a HeroUI bottom `Drawer`.
 - **Entity cards are the value's colour** (2026-08-07). Values, goals and habits render
   through one builder, `EntityCard` in `core/ui` — the value's deepened hue floods the
   whole card and everything on it is white or white-alpha. The measure zone is fixed at

@@ -34,18 +34,7 @@ function AccountAvatar({
   );
 }
 
-/** Global account avatar: profile summary, Settings, sign-out. Defaults to the
- *  desktop header placement; the phone bottom-nav passes a compact trigger and an
- *  upward (`top end`) menu. */
-export function AccountMenu({
-  placement = "bottom end",
-  avatarSize = "md",
-  triggerClassName = "grid h-11 w-11 place-items-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
-}: {
-  placement?: "bottom end" | "top end";
-  avatarSize?: "sm" | "md";
-  triggerClassName?: string;
-} = {}) {
+export function AccountMenu() {
   const navigate = useNavigate();
   const name = useStore((s) => s.operatorName);
   const profileEmail = useStore((s) => s.operatorEmail);
@@ -86,12 +75,15 @@ export function AccountMenu({
 
   return (
     <Dropdown>
-      <Dropdown.Trigger aria-label="Account menu" className={triggerClassName}>
-        <AccountAvatar src={avatar || undefined} label={initials(name)} size={avatarSize} />
+      <Dropdown.Trigger
+        aria-label="Account menu"
+        className="grid h-11 w-11 place-items-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+      >
+        <AccountAvatar src={avatar || undefined} label={initials(name)} size="md" />
       </Dropdown.Trigger>
 
       <Dropdown.Popover
-        placement={placement}
+        placement="bottom end"
         offset={8}
         className="rounded-[var(--radius-floating)]"
       >

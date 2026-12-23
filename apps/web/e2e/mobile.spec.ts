@@ -201,27 +201,144 @@ for (const width of WIDTHS) {
   }
 }
 
-test("phone bottom nav exposes search and account controls (360px)", async ({ page }) => {
+test("More opens focused search and leads to account settings (360px)", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/today", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("main")).toBeVisible({ timeout: 15_000 });
+  const more = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "More" });
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await more.click();
+  await expect(sheet).toBeVisible();
 
-  // Search + account live in the bottom nav on phones (no top header).
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  const search = nav.getByRole("button", { name: "Search" });
-  const account = nav.getByRole("button", { name: "Account menu" });
-  await expect(search).toBeVisible();
-  await expect(account).toBeVisible();
-
-  // Search opens the command bar; Escape closes it.
-  await search.click();
-  await expect(page.getByRole("dialog", { name: "Command bar" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Command bar" })).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
 
-  // Account opens its menu.
-  await account.click();
-  await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
+  await more.click();
+  await sheet.getByRole("button", { name: "Search, navigate, or ask…" }).waitFor();
+  const didFocusDuringClick = await page.evaluate(() => {
+    const search = document.querySelector<HTMLButtonElement>(
+      '[role="dialog"][aria-label="More"] button[aria-haspopup="dialog"]',
+    );
+    if (!search) throw new Error("More search button is missing");
+    search.click();
+    return document.activeElement?.matches('[aria-label="Command bar"] input[cmdk-input]');
+  });
+  expect(didFocusDuringClick).toBe(true);
+  const command = page.getByRole("dialog", { name: "Command bar" });
+  await expect(sheet).toHaveCount(0);
+  await expect(command.getByPlaceholder("Search, navigate, or ask…")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(command).toHaveCount(0);
+
+  await more.click();
+  await sheet.getByRole("link", { name: /^Settings/ }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { name: "Account & sync" })).toBeVisible();
+});
+
+for (const route of ["/today", "/brainwrite"]) {
+  test(`phone nav labels fit on ${route} at 320px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(route, { waitUntil: "domcontentloaded" });
+    const nav = page.getByRole("navigation", { name: "Primary" });
+    const buttons = nav.getByRole("button");
+    await expect(buttons).toHaveText(["Today", "Calendar", "Values", "BrainWrite", "More"]);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    for (const button of await buttons.all()) {
+      const fits = await button.evaluate((element) => {
+        const label = element.querySelector("span");
+        if (!label) return false;
+        const cellBounds = element.getBoundingClientRect();
+        const labelBounds = label.getBoundingClientRect();
+        return (
+          cellBounds.height >= 44 &&
+          labelBounds.left >= cellBounds.left &&
+          labelBounds.right <= cellBounds.right &&
+          labelBounds.height === Number.parseFloat(getComputedStyle(label).lineHeight) &&
+          label.scrollWidth <= label.clientWidth
+        );
+      });
+      expect(fits).toBe(true);
+    }
+    await expect.poll(() => horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  });
+}
+
+test("the More sheet fits a short 320px screen and closes at sm", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByRole("button", { name: "More" }).click();
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect
+    .poll(() =>
+      sheet.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return (
+          box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth
+        );
+      }),
+    )
+    .toBe(true);
+  const settings = sheet.getByRole("link", { name: /^Settings/ });
+  await settings.scrollIntoViewIfNeeded();
+  await expect(settings).toBeInViewport();
+
+  await page.setViewportSize({ width: 640, height: 568 });
+  await expect(sheet).toHaveCount(0);
+  await expect(nav).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(nav.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Cmd/Ctrl+K hands focus from More to the command input", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  const more = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "More" });
+  const sheet = page.getByRole("dialog", { name: "More" });
+  const command = page.getByRole("dialog", { name: "Command bar" });
+
+  for (const shortcut of ["Meta+k", "Control+k"]) {
+    await more.click();
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press(shortcut);
+    await expect(sheet).toHaveCount(0);
+    await expect(command.getByPlaceholder("Search, navigate, or ask…")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(command).toHaveCount(0);
+  }
+});
+
+test("a scrim tap and navigating Back dismiss More", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  const more = nav.getByRole("button", { name: "More" });
+  const sheet = page.getByRole("dialog", { name: "More" });
+
+  await more.click();
+  await expect(sheet).toBeVisible();
+  await page.touchscreen.tap(10, 10);
+  await expect(sheet).toHaveCount(0);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+
+  const calendar = nav.getByRole("button", { name: "Calendar" });
+  await calendar.click();
+  // The URL changes before the page does, and a Back in between changes no page.
+  await expect(calendar).toHaveAttribute("aria-current", "page", { timeout: 15_000 });
+  await more.click();
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(sheet).toHaveCount(0);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
 });
 
 test("habit page opens from a card, fits the column, and the trail climbs out (360px)", async ({
@@ -253,39 +370,56 @@ test("habit page opens from a card, fits the column, and the trail climbs out (3
   await expect(page).toHaveURL(/\/values$/);
 });
 
-test("phone bottom nav shows the primary tabs and navigates between routes (390px)", {
+test("phone nav lists its destinations and marks More on Finance (390px)", {
   tag: "@smoke",
 }, async ({ page }) => {
   await turnQuietModeOff(page);
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto("/today", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("main")).toBeVisible({ timeout: 15_000 });
 
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav).toBeVisible();
-  for (const label of ["Today", "Calendar", "Habits", "Values", "Analytics", "BrainWrite"]) {
-    await expect(nav.getByRole("button", { name: label })).toBeVisible();
-  }
+  await expect(nav.getByRole("button")).toHaveText([
+    "Today",
+    "Calendar",
+    "Values",
+    "BrainWrite",
+    "More",
+  ]);
+  await expect(nav.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
 
-  // Tapping a tab navigates and marks it the current page.
-  await nav.getByRole("button", { name: "Habits" }).click();
-  await expect(page).toHaveURL(/\/habits$/);
-  await expect(nav.getByRole("button", { name: "Habits" })).toHaveAttribute("aria-current", "page");
+  const more = nav.getByRole("button", { name: "More" });
+  const sheet = page.getByRole("dialog", { name: "More" });
+  const rows = sheet.getByRole("navigation", { name: "More places" }).getByRole("link");
+  const finance = rows.filter({ hasText: "Finance" });
+  await more.click();
+  await expect(sheet.getByRole("button", { name: "Search, navigate, or ask…" })).toBeVisible();
+  await expect(rows).toHaveText([
+    /^Habits.*What repeats, and when$/,
+    /^Analytics.*Patterns and review$/,
+    /^Finance.*Money, month by month$/,
+    /^Cards.*Everything in your deck$/,
+    /^Entries.*Journal and gratitude$/,
+    /^Settings.*Account, sync, quiet mode$/,
+  ]);
+  await finance.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/finance$/);
+  await expect(more).toHaveAttribute("aria-current", "true");
 
-  await nav.getByRole("button", { name: "Calendar" }).click();
+  await more.click();
+  await finance.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/finance$/);
+
+  const calendar = nav.getByRole("button", { name: "Calendar" });
+  await calendar.click();
   await expect(page).toHaveURL(/\/calendar$/);
-  await expect(nav.getByRole("button", { name: "Calendar" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(calendar).toHaveAttribute("aria-current", "page");
 
-  // The retired Scroll slot now carries BrainWrite.
-  await nav.getByRole("button", { name: "BrainWrite" }).click();
+  const brainwrite = nav.getByRole("button", { name: "BrainWrite" });
+  await brainwrite.click();
   await expect(page).toHaveURL(/\/brainwrite$/);
-  await expect(nav.getByRole("button", { name: "BrainWrite" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(brainwrite).toHaveAttribute("aria-current", "page");
 });
 
 test("calendar shows a single-day view with day navigation and no page overflow (390px)", async ({
@@ -590,10 +724,15 @@ test("the undo bar clears the nav and a nav tab still navigates under it (390px)
     })
     .toBeLessThanOrEqual(1);
 
-  // The point of the lift: the glyph is reachable, not merely un-intersected.
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Habits" }).click();
+  const more = nav.getByRole("button", { name: "More" });
+  await more.click();
+  await page
+    .getByRole("dialog", { name: "More" })
+    .getByRole("link", { name: /^Habits/ })
+    .click();
   await expect(page).toHaveURL(/\/habits$/);
+  await expect(more).toHaveAttribute("aria-current", "true");
 });
 
 test("a toast clears the nav band (390px)", async ({ page }) => {
@@ -602,7 +741,11 @@ test("a toast clears the nav band (390px)", async ({ page }) => {
   await expect(page.locator("main")).toBeVisible({ timeout: 15_000 });
 
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Search" }).click();
+  await nav.getByRole("button", { name: "More" }).click();
+  await page
+    .getByRole("dialog", { name: "More" })
+    .getByRole("button", { name: "Search, navigate, or ask…" })
+    .click();
   const commandBar = page.getByRole("dialog", { name: "Command bar" });
   await expect(commandBar).toBeVisible();
   await page.keyboard.type("clear the nav band");

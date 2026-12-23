@@ -20,6 +20,7 @@ linked section of `CLAUDE.md` or the ADR. Item 1 keeps its number because older 
 6. **Two page widths**: `max-w-3xl` and `max-w-6xl`, nothing else (`CLAUDE.md` §4).
 7. **Centered modals, not drawers** — except value, goal and habit, which are routed pages
    (2026-08-07, `CLAUDE.md` §4).
+   Exception (2026-12-22): the phone bar's More opens a HeroUI bottom `Drawer`.
 8. **Entity cards are the value's colour, from an 8-hue palette** (2026-08-07). No neutral
    hue in the picker; status reads by glyph and weight (`CLAUDE.md` §4).
 9. **Custom pickers only.** No native `<select>`, date/time inputs or `window.confirm`;

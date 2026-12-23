@@ -761,7 +761,11 @@ test("the command bar's Go to today comes back to today's own day", async ({ pag
 
   await page
     .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Search" })
+    .getByRole("button", { name: "More" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "More" })
+    .getByRole("button", { name: "Search, navigate, or ask…" })
     .click();
   const dialog = page.getByRole("dialog", { name: "Command bar" });
   await expect(dialog).toBeVisible({ timeout: 10_000 });
