@@ -13,6 +13,7 @@ import {
   describeMove,
   describeOriginalDay,
   getGoalsForValue,
+  getReminderSlot,
   getTaskDensity,
   hasEventEnded,
   isDayCleared,
@@ -589,5 +590,18 @@ describe("describeOriginalDay()", () => {
   it("shows a habit task's own turn, even after it was moved", () => {
     const moved = task({ habitId: "h1", date: "2026-11-27", slotDate: "2026-11-25" });
     expect(describeOriginalDay(moved)).toBe("Habit · was due Wed · Nov 25");
+  });
+});
+
+describe("getReminderSlot()", () => {
+  it.each([
+    [0, 0, "morning"],
+    [11, 59, "morning"],
+    [12, 0, null],
+    [16, 59, null],
+    [17, 0, "evening"],
+    [23, 59, "evening"],
+  ])("at %i:%i reminds of %s", (hours, minutes, slot) => {
+    expect(getReminderSlot(new Date(2026, 11, 22, hours, minutes))).toBe(slot);
   });
 });

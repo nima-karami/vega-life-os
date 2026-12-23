@@ -82,5 +82,5 @@ export const COLLECTION_NOTES: Record<McpCollection, string> = {
   cards:
     "Knowledge cards. The category is normalised and fields the card type doesn't use are cleared. hasRecall only applies to quote and fact.",
   cardPrefs:
-    "The single card-feed preferences record, id 'feed'. migratedAt is managed by VEGA and can't be changed; this record can't be deleted.",
+    "The single card-feed preferences record, id 'feed'. mode, types and categories are the settings in force; algorithms are the named sets the user switches between, and an update replaces the whole list. migratedAt is managed by VEGA and can't be changed; this record can't be deleted.",
 };

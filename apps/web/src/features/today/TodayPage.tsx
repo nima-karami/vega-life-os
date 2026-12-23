@@ -24,6 +24,7 @@ import {
 import { AddTaskInline } from "@/features/tasks/components/AddTaskInline";
 import { TaskDrawer } from "@/features/tasks/components/TaskDrawer";
 import type { Task } from "@/features/tasks/model";
+import { AlgorithmReminders } from "./components/AlgorithmReminders";
 import { AllDoneMarker } from "./components/AllDoneMarker";
 import { DoneTasks } from "./components/DoneTasks";
 import { EarlierDays } from "./components/EarlierDays";
@@ -199,6 +200,8 @@ export function TodayPage() {
       <div aria-live="polite" className="sr-only">
         <span key={announce.key}>{announce.text}</span>
       </div>
+
+      {isToday && <AlgorithmReminders today={today} hourMs={currentHourMs} />}
 
       {isFreshStartVisible && (
         <div className="mt-6">

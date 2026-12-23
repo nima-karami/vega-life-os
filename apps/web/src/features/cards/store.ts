@@ -6,6 +6,7 @@ import {
   conformCardWrite,
   DEFAULT_CARD_PREFS,
   isLearnable,
+  mapAlgorithmCategories,
   NO_SCHEDULE,
   planCardCategoryRename,
   todayISO,
@@ -43,6 +44,16 @@ export function resolveCardPrefs(rows: CardPrefs[]): CardPrefs {
 // can still be cleared this session (the whole point of forced reinsertion).
 export function hasClearedToday(card: Card, today: string): boolean {
   return card.lastReviewed === today && card.nextDue !== null && card.nextDue > today;
+}
+
+function mapPrefsCategories(
+  prefs: CardPrefs,
+  mapCategories: (categories: string[]) => string[],
+): Partial<CardPrefs> | null {
+  const categories = mapCategories(prefs.categories);
+  const algorithms = mapAlgorithmCategories(prefs.algorithms, mapCategories);
+  if (categories === prefs.categories && algorithms === prefs.algorithms) return null;
+  return { categories, ...(algorithms && { algorithms }) };
 }
 
 export const createCardsSlice: Slice<CardsSlice> = (set, get) => {
@@ -134,9 +145,8 @@ export const createCardsSlice: Slice<CardsSlice> = (set, get) => {
       const rename = planCardCategoryRename(get().cards, from, to);
       if (rename.ids.length > 0) await get().patchCards(rename.ids, { category: rename.target });
 
-      const held = get().cardPrefs.categories;
-      const nextPrefs = rename.renamePreferences(held);
-      if (nextPrefs !== held) get().setCardPrefs({ categories: nextPrefs });
+      const prefsPatch = mapPrefsCategories(get().cardPrefs, rename.renamePreferences);
+      if (prefsPatch) get().setCardPrefs(prefsPatch);
     },
 
     deleteCardCategory: async (category) => {
@@ -146,9 +156,11 @@ export const createCardsSlice: Slice<CardsSlice> = (set, get) => {
         .map((card) => card.id);
       if (touchedIds.length > 0) await get().patchCards(touchedIds, { category: "" });
 
-      const held = get().cardPrefs.categories;
-      const nextPrefs = held.filter((label) => matchKey(label) !== key);
-      if (nextPrefs.length !== held.length) get().setCardPrefs({ categories: nextPrefs });
+      const prefsPatch = mapPrefsCategories(get().cardPrefs, (held) => {
+        const kept = held.filter((label) => matchKey(label) !== key);
+        return kept.length === held.length ? held : kept;
+      });
+      if (prefsPatch) get().setCardPrefs(prefsPatch);
     },
   };
 };

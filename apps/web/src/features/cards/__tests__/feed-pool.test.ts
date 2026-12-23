@@ -1,6 +1,6 @@
 import type { CardPrefs } from "@vega/shared";
 import { describe, expect, it } from "vitest";
-import { buildFeedPool, countFeedDue } from "../feed-pool";
+import { buildFeedPool } from "../feed-pool";
 import { buildCard } from "./fixtures";
 
 const TODAY = "2026-08-11";
@@ -113,19 +113,5 @@ describe("buildFeedPool — the chips", () => {
   it("keeps the live half of a part-stale category list", () => {
     const mixed = prefs({ categories: ["Retired", "Stoicism"] });
     expect(idsIn(buildFeedPool(ALL, mixed, TODAY))).toEqual(["quote"]);
-  });
-});
-
-describe("countFeedDue", () => {
-  it("counts the due-mode pool, so the row's number is the set it yields", () => {
-    expect(countFeedDue(ALL, prefs({ mode: "mix" }), TODAY)).toBe(1);
-    expect(countFeedDue(ALL, prefs({ mode: "read" }), TODAY)).toBe(1);
-    expect(countFeedDue(ALL, prefs({ mode: "due" }), TODAY)).toBe(
-      buildFeedPool(ALL, prefs({ mode: "due" }), TODAY).length,
-    );
-  });
-
-  it("respects the chips", () => {
-    expect(countFeedDue(ALL, prefs({ categories: ["Stoicism"] }), TODAY)).toBe(0);
   });
 });

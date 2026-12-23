@@ -122,3 +122,21 @@ describe("deleteCardCategory", () => {
     expect(useStore.getState().cardPrefs.categories).toEqual(["attention", "life"]);
   });
 });
+
+it("renames and deletes a category inside saved algorithms too", async () => {
+  const saved = {
+    id: "alg_1",
+    name: "Words",
+    mode: "mix" as const,
+    types: [],
+    categories: ["Language", "life"],
+    remind: "off" as const,
+  };
+  useStore.setState({ cardPrefs: { ...DEFAULT_CARD_PREFS, algorithms: [saved] } });
+
+  await useStore.getState().renameCardCategory("Language", "Words");
+  expect(useStore.getState().cardPrefs.algorithms?.[0].categories).toEqual(["Words", "life"]);
+
+  await useStore.getState().deleteCardCategory("life");
+  expect(useStore.getState().cardPrefs.algorithms?.[0].categories).toEqual(["Words"]);
+});

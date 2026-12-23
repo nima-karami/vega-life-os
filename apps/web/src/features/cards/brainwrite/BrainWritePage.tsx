@@ -1,5 +1,5 @@
 import { Button } from "@heroui/react";
-import type { Card } from "@vega/shared";
+import type { Card, CardAlgorithm } from "@vega/shared";
 import { todayISO } from "@vega/shared";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import {
@@ -12,10 +12,17 @@ import {
 } from "react";
 import { useNavigate } from "react-router";
 import { useStore } from "@/core/store";
+import { AlgorithmsPage } from "../AlgorithmsPage";
+import {
+  buildSelectPatch,
+  buildShowEverythingPatch,
+  findActiveAlgorithm,
+  listAlgorithms,
+} from "../algorithms";
 import { FeedCardSheet, isCardSheetMounted } from "../FeedCardSheet";
-import { type FeedControlDraft, FeedControlPage } from "../FeedControlPage";
 import { FeedRecovery } from "../FeedNotices";
 import { buildFeedPool } from "../feed-pool";
+import { AlgorithmBar } from "./AlgorithmBar";
 import { BrainWriteCardView, type BrainWriteCardViewHandle } from "./BrainWriteCardView";
 import {
   type DeckEntry,
@@ -32,7 +39,6 @@ import {
 const RENDER_RADIUS = 2;
 const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 const SCROLL_TABINDEX = 0;
-const EVERYTHING: FeedControlDraft = { mode: "mix", types: [], categories: [] };
 
 function BrainWriteNotice({
   title,
@@ -85,11 +91,12 @@ export function BrainWritePage() {
   const [currentIndex, setCurrentIndexState] = useState(0);
   const [announcement, setAnnouncement] = useState("");
   const [sheetCardId, setSheetCardId] = useState<string | null>(null);
-  const [isControlOpen, setIsControlOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const queueEntries = deck.entries;
   const scrollRef = useRef<HTMLElement>(null);
   const activeCardRef = useRef<BrainWriteCardViewHandle>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const currentIndexRef = useRef(0);
   const announceNonceRef = useRef(0);
   const isGestureLiveRef = useRef(false);
@@ -100,6 +107,11 @@ export function BrainWritePage() {
   useEffect(() => {
     deckSourceRef.current = { cards, prefs: cardPrefs, today, baseSeed };
   });
+
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    return () => settingsButtonRef.current?.focus();
+  }, [isSettingsOpen]);
 
   // A trailing zero-width space that flips each call so screen readers re-announce
   // an identical consecutive message (two bounces in a row).
@@ -206,6 +218,11 @@ export function BrainWritePage() {
     next?.scrollIntoView({ behavior: shouldReduceMotion ? "auto" : "smooth" });
   }, [shouldReduceMotion]);
 
+  const handleSelectAlgorithm = (algorithm: CardAlgorithm) => {
+    setCardPrefs(buildSelectPatch(cardPrefs, algorithm));
+    announce(`Showing ${algorithm.name}`);
+  };
+
   const handleToggleLike = (card: Card) => {
     toggleCardLike(card.id);
     announce(card.likedAt === null ? "Kept" : "No longer kept");
@@ -255,54 +272,73 @@ export function BrainWritePage() {
 
   const sheetCard = sheetCardId === null ? null : (poolById.get(sheetCardId) ?? null);
 
+  const algorithmBar = (
+    <AlgorithmBar
+      algorithms={listAlgorithms(cardPrefs)}
+      activeId={findActiveAlgorithm(cardPrefs)?.id ?? null}
+      settingsButtonRef={settingsButtonRef}
+      onSelect={handleSelectAlgorithm}
+      onOpenSettings={() => setIsSettingsOpen(true)}
+    />
+  );
   if (loadFailed) return <FeedRecovery onRetry={() => void bootstrap()} />;
-  if (pool.length === 0) {
-    if (cards.length === 0) {
-      return (
-        <BrainWriteNotice
-          title="Nothing to review yet"
-          body="Add a card and put it into review to start a BrainWrite session."
-          cta={{ label: "Add a card", onPress: () => navigate("/cards/new") }}
-        />
-      );
-    }
+  if (cards.length === 0) {
     return (
       <BrainWriteNotice
-        title="Nothing to review right now"
-        body="Your cards are all still here. What you've asked the deck to show is narrowing it to nothing."
-        cta={{ label: "Show everything", onPress: () => setCardPrefs(EVERYTHING) }}
+        title="Nothing to review yet"
+        body="Add a card and put it into review to start a BrainWrite session."
+        cta={{ label: "Add a card", onPress: () => navigate("/cards/new") }}
       />
     );
   }
 
+  const stage =
+    pool.length === 0 ? (
+      <BrainWriteNotice
+        title="Nothing to review right now"
+        body="Your cards are all still here. What you've asked the deck to show is narrowing it to nothing."
+        cta={{
+          label: "Show everything",
+          onPress: () => setCardPrefs(buildShowEverythingPatch(cardPrefs)),
+        }}
+      />
+    ) : (
+      <>
+        {/* data-feed-scroll is what FeedCardSheet's scroll-key guard looks for — without it
+          arrows would page the deck behind an open sheet. */}
+        <section
+          ref={scrollRef}
+          data-brainwrite-scroll
+          data-feed-scroll
+          aria-label="BrainWrite deck"
+          tabIndex={SCROLL_TABINDEX}
+          onKeyDown={handleBrainWriteKeyDown}
+          className="mx-auto flex h-full max-w-3xl snap-y snap-mandatory flex-col overflow-y-auto overflow-x-hidden overscroll-contain outline-none sm:pb-2"
+        >
+          {renderSpacer(windowStart)}
+          {queueEntries.slice(windowStart, windowEnd + 1).map((entry, offset) => {
+            const index = windowStart + offset;
+            return (
+              <div
+                key={entryKeys[index]}
+                data-index={index}
+                className="h-full w-full shrink-0 snap-start"
+              >
+                {renderEntry(entry, index)}
+              </div>
+            );
+          })}
+          {renderSpacer(queueEntries.length - 1 - windowEnd)}
+        </section>
+      </>
+    );
+
   return (
     <div className="relative h-full w-full overflow-hidden">
-      {/* data-feed-scroll is what FeedCardSheet's scroll-key guard looks for — without it
-          arrows would page the deck behind an open sheet. */}
-      <section
-        ref={scrollRef}
-        data-brainwrite-scroll
-        data-feed-scroll
-        aria-label="BrainWrite deck"
-        tabIndex={SCROLL_TABINDEX}
-        onKeyDown={handleBrainWriteKeyDown}
-        className="mx-auto flex h-full max-w-3xl snap-y snap-mandatory flex-col overflow-y-auto overflow-x-hidden overscroll-contain outline-none sm:pb-2"
-      >
-        {renderSpacer(windowStart)}
-        {queueEntries.slice(windowStart, windowEnd + 1).map((entry, offset) => {
-          const index = windowStart + offset;
-          return (
-            <div
-              key={entryKeys[index]}
-              data-index={index}
-              className="h-full w-full shrink-0 snap-start"
-            >
-              {renderEntry(entry, index)}
-            </div>
-          );
-        })}
-        {renderSpacer(queueEntries.length - 1 - windowEnd)}
-      </section>
+      <div inert={isSettingsOpen} className="h-full w-full">
+        {algorithmBar}
+        {stage}
+      </div>
 
       <span data-brainwrite-announcer className="sr-only" role="status" aria-live="polite">
         {announcement}
@@ -316,23 +352,12 @@ export function BrainWritePage() {
             onPromote={() => promoteCard(sheetCard.id)}
             onToggleLike={() => handleToggleLike(sheetCard)}
             onHide={() => handleHide(sheetCard)}
-            onOpenControl={() => setIsControlOpen(true)}
+            onOpenControl={() => setIsSettingsOpen(true)}
           />
         )}
       </AnimatePresence>
 
-      {isControlOpen && (
-        <FeedControlPage
-          cards={cards}
-          prefs={cardPrefs}
-          today={today}
-          onApply={(draft) => {
-            setCardPrefs(draft);
-            setIsControlOpen(false);
-          }}
-          onClose={() => setIsControlOpen(false)}
-        />
-      )}
+      {isSettingsOpen && <AlgorithmsPage onClose={() => setIsSettingsOpen(false)} />}
     </div>
   );
 }
