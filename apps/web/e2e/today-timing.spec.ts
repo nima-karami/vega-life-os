@@ -16,7 +16,8 @@ interface StoredTask {
   status: string;
 }
 
-const DAILY_HABIT = "Read 1h before bed";
+// not the reading habit: the seed renames its Wednesday task
+const DAILY_HABIT = "Lights out by 22:30";
 
 const remaining = (page: Page) => page.locator("main section[aria-label=Remaining]");
 const earlierToggle = (page: Page) => page.getByRole("button", { name: /^From earlier days/ });
